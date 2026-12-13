@@ -206,13 +206,16 @@ export default function Settings({
             </span>
           )}
         </div>
+        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+          HP warranty client code is complete (canned JSON unit test passes), not yet proven against a live shop HP API key — use &ldquo;Test HP connection&rdquo; above once configured.
+        </p>
       </div>
 
       <div className="card p-6 space-y-2 text-sm">
         <h2 className="font-semibold text-base">Runtime Information</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs" style={{ color: "var(--text-secondary)" }}>
           <div>
-            <strong>Application:</strong> Probiq v2.2.1 — Know what&apos;s inside (Rust + Tauri v2)
+            <strong>Application:</strong> Probiq v2.2.2 — Know what&apos;s inside (Rust + Tauri v2)
           </div>
           <div>
             <strong>Backend Mode:</strong>{" "}

@@ -250,7 +250,7 @@ export async function lookupLiveWarranty(
       status: "Unverified",
       source: "oem_portal_fallback",
       flaggedOldStock: false,
-      message: "Add an HP Warranty API key in Settings for a live lookup (or use HP portal link below).",
+      message: "HP live lookup is built but has not been proven with a real key yet — tap Test HP connection in Settings to prove it.",
       portalUrl: oem.supportUrl,
     };
   }
@@ -343,7 +343,7 @@ export async function lookupLiveWarranty(
     message:
       mfg.includes("lenovo")
         ? "Lenovo has no public warranty API — use Lenovo Warranty Lookup link below."
-        : "Use OEM Support Lookup link below (Dell & HP live API keys supported in Settings).",
+        : "Use OEM Support Lookup link below (Dell live API supported; HP code complete, not yet proven live in Settings).",
     portalUrl: oem.supportUrl,
   };
 }

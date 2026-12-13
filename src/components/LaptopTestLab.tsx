@@ -990,7 +990,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
 
               <div className="p-3 rounded-lg space-y-1.5" style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}>
                 <div className="font-semibold flex items-center justify-between gap-2">
-                  <span>Live OEM Warranty &amp; Serial Lookup</span>
+                  <span>Live Warranty Lookup — Dell live, HP code complete, not yet proven live, Lenovo link-only</span>
                   <select
                     value={warrantyStatus}
                     onChange={(e) => setWarrantyStatus(e.target.value as "Unverified" | "Active" | "Expired")}

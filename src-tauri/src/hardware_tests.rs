@@ -4899,31 +4899,46 @@ pub fn lookup_vendor_npu_tops(cpu_brand: &str, npu_name: &str) -> Option<u32> {
     }
 }
 
+pub fn classify_pcr7_state(pcr_raw: &str) -> (&'static str, &'static str) {
+    if pcr_raw.trim().is_empty() {
+        ("unknown", "na")
+    } else if pcr_raw.contains('7') {
+        ("bound", "pass")
+    } else {
+        ("not_bound", "warning")
+    }
+}
+
 pub fn evaluate_tpm_attestation(
     tpm_ready: bool,
     secure_boot: bool,
     vbs_running: bool,
     hvci_running: bool,
-    pcr7_bound: bool,
+    pcr7_state: &str,
     dma_protection: bool,
     dha_supported: bool,
 ) -> (&'static str, String) {
+    let pcr7_text = match pcr7_state {
+        "bound" => "Bound",
+        "not_bound" => "Not Bound",
+        _ => "Unknown (N/A — manage-bde output empty)",
+    };
     let dha_text = if dha_supported {
-        "Supported"
+        "Device Health Attestation: supported (inferred from MDM hardware data presence + TPM ready — not a measured attestation result)."
     } else {
-        "Not supported (firmware update needed)"
+        "Device Health Attestation: Not supported (firmware update needed)."
     };
     let summary = format!(
-        "TPM Ready: {} | SecureBoot: {} | PCR7: {} | VBS: {} | HVCI: {} | Kernel DMA: {} | DHA: {}",
+        "TPM Ready: {} | SecureBoot: {} | PCR7: {} | VBS: {} | HVCI: {} | Kernel DMA: {} | {}",
         if tpm_ready { "PASS" } else { "FAIL" },
         if secure_boot { "PASS" } else { "FAIL" },
-        if pcr7_bound { "Bound" } else { "Not Bound" },
+        pcr7_text,
         if vbs_running { "Running" } else { "Off" },
         if hvci_running { "Running" } else { "Off" },
         if dma_protection { "On" } else { "Off" },
         dha_text,
     );
-    if !tpm_ready || !secure_boot || !vbs_running || !hvci_running || !pcr7_bound {
+    if !tpm_ready || !secure_boot || !vbs_running || !hvci_running || pcr7_state == "not_bound" {
         ("warning", summary)
     } else {
         ("pass", summary)
@@ -5096,7 +5111,7 @@ fn test_tpm_attestation_audit() -> AutoHardwareTestResult {
         let dma_protection = avail_props.split(',').any(|s| s.trim() == "7");
         let spec = parts.get(6).copied().unwrap_or("Unknown");
         let pcr_raw = parts.get(7).copied().unwrap_or("");
-        let pcr7_bound = secure_boot && tpm_ready && (pcr_raw.contains('7') || pcr_raw.is_empty());
+        let (pcr7_state, pcr7_status) = classify_pcr7_state(pcr_raw);
         let dha_raw = parts.get(8).map(|s| s.eq_ignore_ascii_case("true")).unwrap_or(false);
         let dha_supported = tpm_ready && tpm_owned && dha_raw;
         let (st, summary) = evaluate_tpm_attestation(
@@ -5104,22 +5119,35 @@ fn test_tpm_attestation_audit() -> AutoHardwareTestResult {
             secure_boot,
             vbs_running,
             hvci_running,
-            pcr7_bound,
+            pcr7_state,
             dma_protection,
             dha_supported,
         );
+        let pcr7_metric = match pcr7_state {
+            "bound" => "Bound (PASS)",
+            "not_bound" => "Not Bound (WARN)",
+            _ => "Unknown (N/A)",
+        };
+        let dha_metric = if dha_supported {
+            "Inferred Supported (MDM+TPM)"
+        } else {
+            "Not Supported (FW Update)"
+        };
         return AutoHardwareTestResult {
             id: "tpm_attestation_audit".into(),
             name: "TPM Attestation, VBS/HVCI & Measured-Boot Audit".into(),
             category: "OS, Security & Software".into(),
             status: st.into(),
             summary: format!("{} (TPM Spec: {}; read-only — TPM is never cleared)", summary, if spec.is_empty() { "N/A" } else { spec }),
-            details: "Checklist only (not a security guarantee). Device Health Attestation 'Not supported' typically means a firmware update or MDM enrollment is needed, not hardware failure.".into(),
+            details: format!(
+                "Checklist only (not a security guarantee). PCR7 status: {} ({}). Device Health Attestation 'supported' is inferred from MDM hardware data presence + TPM ready, not a measured attestation result; 'Not supported' typically means a firmware update or MDM enrollment is needed, not hardware failure.",
+                pcr7_metric, pcr7_status
+            ),
             metrics: vec![
                 format!("TPM Ready: {}", if tpm_ready { "Yes" } else { "No" }),
-                format!("PCR7 Bound: {}", if pcr7_bound { "Yes" } else { "No" }),
+                format!("PCR7 State: {}", pcr7_metric),
                 format!("VBS / HVCI: {}/{}", if vbs_running { "On" } else { "Off" }, if hvci_running { "On" } else { "Off" }),
-                format!("DMA Prot / DHA: {}/{}", if dma_protection { "On" } else { "Off" }, if dha_supported { "OK" } else { "FW Update" }),
+                format!("DMA Prot / DHA: {}/{}", if dma_protection { "On" } else { "Off" }, dha_metric),
             ],
             duration_ms: start.elapsed().as_millis() as u64,
         };
@@ -5330,13 +5358,41 @@ mod tests {
     }
 
     #[test]
+    fn pcr7_empty_manage_bde_output_is_unknown_not_bound() {
+        assert_eq!(classify_pcr7_state(""), ("unknown", "na"));
+        assert_eq!(classify_pcr7_state("   \r\n "), ("unknown", "na"));
+        let (status, msg) = evaluate_tpm_attestation(true, true, true, true, "unknown", true, true);
+        assert_eq!(status, "pass");
+        assert!(msg.contains("Unknown (N/A"));
+    }
+
+    #[test]
+    fn pcr7_output_containing_7_is_bound() {
+        assert_eq!(classify_pcr7_state("PCR Validation Profile: 7, 11"), ("bound", "pass"));
+        let (status, msg) = evaluate_tpm_attestation(true, true, true, true, "bound", true, true);
+        assert_eq!(status, "pass");
+        assert!(msg.contains("PCR7: Bound"));
+    }
+
+    #[test]
+    fn pcr7_output_without_7_is_not_bound() {
+        assert_eq!(classify_pcr7_state("PCR Validation Profile: 0, 2, 4, 11"), ("not_bound", "warning"));
+        let (status, msg) = evaluate_tpm_attestation(true, true, true, true, "not_bound", true, true);
+        assert_eq!(status, "warning");
+        assert!(msg.contains("PCR7: Not Bound"));
+    }
+
+    #[test]
     fn tpm_attestation_checklist_verifies_security_flags() {
-        assert_eq!(evaluate_tpm_attestation(true, true, true, true, true, true, true).0, "pass");
-        let (_, msg) = evaluate_tpm_attestation(true, true, true, true, true, true, false);
+        let (st_ok, msg_ok) = evaluate_tpm_attestation(true, true, true, true, "bound", true, true);
+        assert_eq!(st_ok, "pass");
+        assert!(msg_ok.contains("inferred from MDM hardware data presence + TPM ready"));
+        let (_, msg) = evaluate_tpm_attestation(true, true, true, true, "bound", true, false);
         assert!(msg.contains("firmware update needed"));
-        assert_eq!(evaluate_tpm_attestation(true, false, true, true, true, true, true).0, "warning");
-        assert_eq!(evaluate_tpm_attestation(true, true, false, false, true, true, true).0, "warning");
-        assert_eq!(evaluate_tpm_attestation(true, true, true, true, false, true, true).0, "warning");
+        assert_eq!(evaluate_tpm_attestation(true, false, true, true, "bound", true, true).0, "warning");
+        assert_eq!(evaluate_tpm_attestation(true, true, false, false, "bound", true, true).0, "warning");
+        assert_eq!(evaluate_tpm_attestation(true, true, true, true, "not_bound", true, true).0, "warning");
+        assert_eq!(evaluate_tpm_attestation(true, true, true, true, "unknown", true, true).0, "pass");
     }
 
     #[test]
