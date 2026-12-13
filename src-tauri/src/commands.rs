@@ -237,6 +237,16 @@ pub async fn run_hardware_test(test_id: String) -> Result<AutoHardwareTestResult
 }
 
 #[tauri::command]
+pub async fn run_counterfeit_ssd_audit(
+    advertised_bus: Option<String>,
+    advertised_gb: Option<u64>,
+) -> Result<AutoHardwareTestResult, String> {
+    tokio::task::spawn_blocking(move || hardware_tests::run_counterfeit_ssd_audit(advertised_bus, advertised_gb))
+        .await
+        .map_err(|e| format!("Counterfeit SSD audit failed: {}", e))?
+}
+
+#[tauri::command]
 pub async fn run_all_hardware_tests() -> Result<Vec<AutoHardwareTestResult>, String> {
     tokio::task::spawn_blocking(hardware_tests::run_all_hardware_tests)
         .await

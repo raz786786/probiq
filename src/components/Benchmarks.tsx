@@ -614,13 +614,15 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
       )}
 
       {subTab === "compare" && (() => {
-        const activeModel = MODEL_BASELINES.find((m) => m.id === selectedBaselineId) ?? MODEL_BASELINES[0];
+        const matched = sysIdentity ? matchModelBaseline(sysIdentity.model, sysIdentity.cpu_brand) : null;
+        const activeModel = MODEL_BASELINES.find((m) => m.id === selectedBaselineId) ?? null;
         const cpuScore = latest.CPU?.score ?? null;
         const cpuWithinExpected =
+          activeModel &&
           cpuScore != null &&
           cpuScore >= activeModel.expectedCpuScore[0] &&
           cpuScore <= activeModel.expectedCpuScore[1];
-        const cpuBelowExpected = cpuScore != null && cpuScore < activeModel.expectedCpuScore[0];
+        const cpuBelowExpected = activeModel && cpuScore != null && cpuScore < activeModel.expectedCpuScore[0];
         return (
         <div className="space-y-4">
           <div className="card p-6 space-y-4">
@@ -660,13 +662,14 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
           <div className="card p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-semibold text-sm">Same-Model Used Laptop Baseline Database</h3>
+                <h3 className="font-semibold text-sm">Same-Model Curated Baseline Reference</h3>
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
                   Detected: <strong>{sysIdentity ? `${sysIdentity.manufacturer} ${sysIdentity.model}` : "Detecting..."}</strong>
+                  {matched ? " (Auto-matched)" : " — No exact built-in baseline for this model; pick a reference below."}
                 </p>
               </div>
               <select
-                value={activeModel.id}
+                value={selectedBaselineId}
                 onChange={(e) => setSelectedBaselineId(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg text-xs outline-none"
                 style={{
@@ -675,49 +678,60 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
                   color: "var(--text-primary)",
                 }}
               >
+                <option value="">-- Select a reference model --</option>
                 {MODEL_BASELINES.map((m) => (
                   <option key={m.id} value={m.id}>{m.label}</option>
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-              <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
-                <div style={{ color: "var(--text-muted)" }}>Expected CPU Score</div>
-                <div className="font-bold font-mono-num mt-0.5">
-                  {activeModel.expectedCpuScore[0].toLocaleString()} – {activeModel.expectedCpuScore[1].toLocaleString()}
+            {activeModel ? (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
+                    <div style={{ color: "var(--text-muted)" }}>Expected CPU Score</div>
+                    <div className="font-bold font-mono-num mt-0.5">
+                      {activeModel.expectedCpuScore[0].toLocaleString()} – {activeModel.expectedCpuScore[1].toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
+                    <div style={{ color: "var(--text-muted)" }}>Your CPU vs Model</div>
+                    <div
+                      className="font-bold mt-0.5"
+                      style={{
+                        color: cpuBelowExpected ? "var(--red)" : cpuWithinExpected ? "var(--green)" : "var(--text-primary)",
+                      }}
+                    >
+                      {cpuScore == null
+                        ? "Run CPU Bench"
+                        : cpuBelowExpected
+                          ? `${cpuScore.toLocaleString()} (Below Normal)`
+                          : `${cpuScore.toLocaleString()} (Normal/Above)`}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
+                    <div style={{ color: "var(--text-muted)" }}>RAM / M.2 Upgradability</div>
+                    <div className="font-bold mt-0.5">
+                      {activeModel.ramSlots} · {activeModel.m2Slots} M.2
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
+                    <div style={{ color: "var(--text-muted)" }}>OEM Charger / Max Temp</div>
+                    <div className="font-bold mt-0.5 font-mono-num">
+                      {activeModel.oemChargerWattage}W · &lt;{activeModel.maxSafeLoadTempC}°C
+                    </div>
+                  </div>
                 </div>
+                <ul className="list-disc pl-5 text-xs space-y-1" style={{ color: "var(--text-secondary)" }}>
+                  {activeModel.knownTraps.map((trap, idx) => (
+                    <li key={idx}>{trap}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <div className="p-3 rounded-lg text-xs" style={{ background: "var(--bg-hover)", color: "var(--text-muted)" }}>
+                No curated baseline exists for <strong>{sysIdentity ? `${sysIdentity.manufacturer} ${sysIdentity.model}` : "this system"}</strong>. Select a similar laptop from the dropdown above to view reference CPU/wattage/upgradability targets.
               </div>
-              <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
-                <div style={{ color: "var(--text-muted)" }}>Your CPU vs Model</div>
-                <div
-                  className="font-bold mt-0.5"
-                  style={{
-                    color: cpuBelowExpected ? "var(--red)" : cpuWithinExpected ? "var(--green)" : "var(--text-primary)",
-                  }}
-                >
-                  {cpuScore == null
-                    ? "Run CPU Bench"
-                    : cpuBelowExpected
-                      ? `${cpuScore.toLocaleString()} (Below Normal)`
-                      : `${cpuScore.toLocaleString()} (Normal/Above)`}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
-                <div style={{ color: "var(--text-muted)" }}>OEM Charger / Max Temp</div>
-                <div className="font-bold mt-0.5 font-mono-num">
-                  {activeModel.oemChargerWattage}W · &lt;{activeModel.maxSafeLoadTempC}°C
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
-                <div style={{ color: "var(--text-muted)" }}>Used Market Range</div>
-                <div className="font-bold mt-0.5">{activeModel.typicalUsedPricePkr}</div>
-              </div>
-            </div>
-            <ul className="list-disc pl-5 text-xs space-y-1" style={{ color: "var(--text-secondary)" }}>
-              {activeModel.knownTraps.map((trap, idx) => (
-                <li key={idx}>{trap}</li>
-              ))}
-            </ul>
+            )}
           </div>
         </div>
         );
@@ -819,21 +833,23 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
             const elapsedSecs = stressStartMs ? Math.round((Date.now() - stressStartMs) / 1000) : 0;
             const delta = coreSpread.delta_c ?? 0;
             const maxC = coreSpread.max_c ?? 0;
-            let diag = "Healthy Thermal Interface";
-            let diagColor = "var(--green)";
-            let diagMsg = "Temperatures are balanced across exposed sensors without severe thermal runaway.";
+            let diag = elapsedSecs < 30 && stressActive ? `Warming Up (${elapsedSecs}s / 30s min)` : "Healthy Thermal Interface";
+            let diagColor = elapsedSecs < 30 && stressActive ? "var(--accent)" : "var(--green)";
+            let diagMsg = elapsedSecs < 30 && stressActive
+              ? "Allow at least 30s (or full 10 min Paste Test) for heatsink saturation before judging core-to-core thermal paste delta."
+              : "Temperatures are balanced across exposed sensors without severe thermal runaway.";
             if (watchdogTripped || (maxC >= 93 && elapsedSecs <= 25)) {
-              diag = "Dead Fan / Blocked Heatsink";
+              diag = "Dead Fan / Blocked Heatsink (Inferred from Temp)";
               diagColor = "var(--red)";
-              diagMsg = "Temperature spiked past >=93°C rapidly or hit the 95°C Rust watchdog. Check fan spin immediately.";
-            } else if (delta >= 12) {
+              diagMsg = "Temperature spiked past >=93°C rapidly or hit the 95°C Rust watchdog. Physically confirm fan spin/exhaust airflow immediately.";
+            } else if (elapsedSecs >= 30 && delta >= 12) {
               diag = "Uneven / Dried Thermal Paste";
               diagColor = "var(--yellow)";
-              diagMsg = `Core-to-core spread is ${delta.toFixed(1)}°C (>=12°C gap). Classic pump-out or dried paste needing a repaste.`;
-            } else if (maxC >= 90 && delta < 10) {
+              diagMsg = `Core-to-core spread is ${delta.toFixed(1)}°C (>=12°C gap at ${elapsedSecs}s). Classic pump-out or dried paste needing cleaning + repaste.`;
+            } else if (elapsedSecs >= 30 && maxC >= 90 && delta < 10) {
               diag = "Clogged Dust / Weak Airflow";
               diagColor = "var(--yellow)";
-              diagMsg = `All cores uniformly hot (${maxC.toFixed(1)}°C with ${delta.toFixed(1)}°C spread) — clean fin dust/vents.`;
+              diagMsg = `All cores uniformly hot (${maxC.toFixed(1)}°C with ${delta.toFixed(1)}°C spread) — clean fin dust/vents first, then retest.`;
             }
             return (
               <div
@@ -842,7 +858,7 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold">
-                    10-Minute Thermal-Paste vs Dust Diagnosis:{" "}
+                    Thermal-Paste vs Dust Diagnosis ({elapsedSecs}s / {stressDuration}s):{" "}
                     <strong style={{ color: diagColor }}>{diag}</strong>
                   </span>
                   <span className="font-mono-num" style={{ color: "var(--text-secondary)" }}>

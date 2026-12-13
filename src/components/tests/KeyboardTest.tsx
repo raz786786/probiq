@@ -110,6 +110,7 @@ export default function KeyboardTest({ onComplete }: KeyboardTestProps) {
   const [maxSimultaneous, setMaxSimultaneous] = useState(0);
   const [wasdComboPassed, setWasdComboPassed] = useState(false);
   const [chatterKeys, setChatterKeys] = useState<string[]>([]);
+  const [extras, setExtras] = useState<Record<string, boolean>>({});
   const [lastKey, setLastKey] = useState<string>("Press any keys on your laptop...");
 
   const lastUpAtRef = useRef<Record<string, number>>({});
@@ -255,6 +256,25 @@ export default function KeyboardTest({ onComplete }: KeyboardTestProps) {
               );
             })}
           </div>
+        ))}
+      </div>
+
+      <div className="p-3 rounded-xl space-y-1.5 text-xs" style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}>
+        <div className="font-semibold">Fn Keys, Backlight &amp; TrackPoint Checks (Non-HID Matrix Items):</div>
+        {[
+          { id: "fn_keys", label: "Fn hotkeys work (Brightness +/-, Volume +/-, Mute, Mic Mute)" },
+          { id: "backlight", label: "Keyboard backlight cycles evenly across Off / Low / High levels" },
+          { id: "trackpoint", label: "TrackPoint nub + all 3 TrackPoint mouse buttons click cleanly (if ThinkPad/business model)" },
+        ].map((item) => (
+          <label key={item.id} className="flex items-start gap-2 cursor-pointer" style={{ color: "var(--text-secondary)" }}>
+            <input
+              type="checkbox"
+              checked={Boolean(extras[item.id])}
+              onChange={(e) => setExtras((p) => ({ ...p, [item.id]: e.target.checked }))}
+              className="mt-0.5"
+            />
+            <span>{item.label}</span>
+          </label>
         ))}
       </div>
 

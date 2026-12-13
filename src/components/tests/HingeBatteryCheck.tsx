@@ -6,8 +6,18 @@ interface HingeBatteryCheckProps {
   onComplete: (status: TestStatus, summary: string, details: string) => void;
 }
 
+const SWELLING_SIGNS = [
+  { id: "trackpad", label: "Trackpad stays level and clicks cleanly at all 4 corners (not pushed upward)" },
+  { id: "rock", label: "Bottom panel sits completely flat on a table without rocking/bulging" },
+  { id: "seams", label: "Palm-rest / bottom-cover seams close evenly with zero prying gap" },
+  { id: "kb_flex", label: "Keyboard center sits flat without upward bulge or springiness" },
+  { id: "wiggle", label: "Charger DC/USB-C plug stays stable when gently wiggled (no charge cut-out)" },
+];
+
 export default function HingeBatteryCheck({ onComplete }: HingeBatteryCheckProps) {
   const [tick, setTick] = useState(0);
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const allOk = SWELLING_SIGNS.every((s) => Boolean(checked[s.id]));
 
   useEffect(() => {
     const id = setInterval(() => setTick((t) => (t + 1) % 100), 60);
@@ -17,31 +27,39 @@ export default function HingeBatteryCheck({ onComplete }: HingeBatteryCheckProps
   return (
     <div className="space-y-4">
       <div
-        className="p-4 rounded-xl space-y-2"
+        className="p-4 rounded-xl space-y-2.5"
         style={{
           background: "rgba(220, 38, 38, 0.08)",
           border: "1px solid rgba(220, 38, 38, 0.35)",
         }}
       >
         <div className="flex items-center gap-2 text-sm font-bold" style={{ color: "var(--red)" }}>
-          <ShieldAlert size={16} /> Swollen Battery, Liquid &amp; Physical Safety Screening
+          <ShieldAlert size={16} /> Swollen Battery, Charger Wiggle &amp; Physical Safety STOP Screening
         </div>
         <p className="text-xs" style={{ color: "var(--text-primary)" }}>
-          Before running stress tests, check the laptop physically on a flat desk:
+          If swollen, hissing, bulging, or smelling sweet/chemical — <strong>STOP immediately, do NOT charge, and do NOT puncture</strong>. Never open the chassis without disconnecting AC, unplugging the internal battery connector, and holding Power for 10s to drain capacitors.
         </p>
-        <ul className="text-xs list-disc pl-5 space-y-1" style={{ color: "var(--text-secondary)" }}>
-          <li><strong>Battery swelling:</strong> Does the trackpad sit lifted, or does the chassis rock on a flat table? If swollen, hissing, or smelling sweet/chemical — <strong>STOP immediately</strong>.</li>
-          <li><strong>Hinge torque (90° test):</strong> Open the lid to 90°, tap lightly with one finger — check for bezel separation, cracking, or loose wobble.</li>
-          <li><strong>Bottom screws:</strong> Missing or stripped Torx/Phillips screws often indicate amateur repair attempts.</li>
-        </ul>
+        <div className="space-y-1.5 pt-1">
+          {SWELLING_SIGNS.map((s) => (
+            <label key={s.id} className="flex items-start gap-2 text-xs cursor-pointer" style={{ color: "var(--text-secondary)" }}>
+              <input
+                type="checkbox"
+                checked={Boolean(checked[s.id])}
+                onChange={(e) => setChecked((p) => ({ ...p, [s.id]: e.target.checked }))}
+                className="mt-0.5"
+              />
+              <span>{s.label}</span>
+            </label>
+          ))}
+        </div>
       </div>
 
       <div className="space-y-2">
         <div className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-          Lid-Cable (eDP) Flicker Test — slowly open &amp; tilt the screen 20–30° back and forth while watching the moving bar below:
+          Lid-Cable (eDP) Flicker Test — slowly tilt the screen 20–30° back and forth while watching the moving bar:
         </div>
         <div
-          className="h-24 rounded-xl relative overflow-hidden flex items-center justify-center"
+          className="h-20 rounded-xl relative overflow-hidden flex items-center justify-center"
           style={{
             background: "linear-gradient(90deg, #111827, #1e293b, #111827)",
             border: "1px solid var(--border)",
@@ -59,7 +77,7 @@ export default function HingeBatteryCheck({ onComplete }: HingeBatteryCheckProps
             }}
           />
           <span className="relative z-10 text-xs font-mono-num px-3 py-1 rounded bg-black/60 text-white">
-            Watch for flicker, horizontal lines, or backlight dropouts when tilting the lid
+            Watch for flicker, horizontal lines, or backlight dropouts during lid tilt
           </span>
         </div>
       </div>
@@ -71,8 +89,10 @@ export default function HingeBatteryCheck({ onComplete }: HingeBatteryCheckProps
           onClick={() =>
             onComplete(
               "pass",
-              "Physical hinge, lid cable & flat-chassis check passed",
-              "No lid-tilt flicker, zero hinge separation, flat bottom & normal trackpad height"
+              "Physical hinge, lid cable, plug wiggle & zero-swell check passed",
+              allOk
+                ? "All 5 chassis/trackpad/plug safety checks confirmed"
+                : "Manual confirmation recorded (tick checklist above for detailed log)"
             )
           }
         >
@@ -84,12 +104,12 @@ export default function HingeBatteryCheck({ onComplete }: HingeBatteryCheckProps
           onClick={() =>
             onComplete(
               "warning",
-              "Minor hinge wobble or missing bottom screw noted",
-              "No display flicker, slight cosmetic chassis/hinge wear"
+              "Minor hinge wobble, missing screw, or loose charger plug noted",
+              "No display flicker or battery swell observed"
             )
           }
         >
-          <AlertTriangle size={14} /> Minor Hinge Play (Warn)
+          <AlertTriangle size={14} /> Minor Play / Loose Plug (Warn)
         </button>
         <button
           className="btn-secondary"
@@ -98,11 +118,11 @@ export default function HingeBatteryCheck({ onComplete }: HingeBatteryCheckProps
             onComplete(
               "fail",
               "STOP: Lid flicker, broken hinge, or suspected swollen battery",
-              "Physical structural or safety defect spotted during manual inspection"
+              "Critical physical safety or eDP flex fault — stop charging if battery swollen"
             )
           }
         >
-          <X size={14} /> Flicker / Swollen Battery STOP (Fail)
+          <X size={14} /> Swollen Battery / Broken Hinge (Fail)
         </button>
       </div>
     </div>

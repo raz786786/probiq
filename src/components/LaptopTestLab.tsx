@@ -42,7 +42,11 @@ import {
   runAutoWebcamFrameProbe,
   runAutoWebGlProbe,
 } from "../services/autoMediaProbes";
-import { collectSystemIdentity, runHardwareTest } from "../services/backend";
+import {
+  collectSystemIdentity,
+  runCounterfeitSsdAudit,
+  runHardwareTest,
+} from "../services/backend";
 import {
   formatRepairCost,
   getPlainEnglishGuide,
@@ -60,10 +64,12 @@ import type {
 import StatusBadge from "./StatusBadge";
 import BuyerToolkit from "./BuyerToolkit";
 import AudioTest from "./tests/AudioTest";
+import BiometricsSensorsTest from "./tests/BiometricsSensorsTest";
 import DisplayTest from "./tests/DisplayTest";
 import FanNoiseTest from "./tests/FanNoiseTest";
 import HingeBatteryCheck from "./tests/HingeBatteryCheck";
 import KeyboardTest from "./tests/KeyboardTest";
+import LiquidDamageCheck from "./tests/LiquidDamageCheck";
 import MicrophoneTest from "./tests/MicrophoneTest";
 import PortsTest from "./tests/PortsTest";
 import ReportModal from "./tests/ReportModal";
@@ -111,6 +117,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "ram", name: "RAM Integrity & Bandwidth", category: "Memory (RAM)", status: "pending", summary: "32 MB bit-pattern write/verify & GB/s throughput", details: "", metrics: [], notes: "", checked_at: null },
   { id: "ram_topology", name: "RAM Slots, Speed & Channels", category: "Memory (RAM)", status: "pending", summary: "Physical DIMM slots, clock MHz & dual-channel check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "upgradeability", name: "RAM Expandability & Soldered Trap", category: "Memory (RAM)", status: "pending", summary: "Checks free SODIMM slots & max supported RAM", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "upgradability_serviceability", name: "Upgradability & Serviceability Slot Audit", category: "Memory (RAM)", status: "pending", summary: "Soldered vs socketed RAM, disk bays & Wi-Fi M.2 replaceability", details: "", metrics: [], notes: "", checked_at: null },
   { id: "ram_leak_commit", name: "RAM Commit Pressure & Memory Leak Audit", category: "Memory (RAM)", status: "pending", summary: "Detects runaway RSS memory leaks & swap exhaustion", details: "", metrics: [], notes: "", checked_at: null },
   // 3. Storage (SSD / HDD)
   { id: "storage", name: "Storage Speed & Integrity", category: "Storage (SSD / HDD)", status: "pending", summary: "16 MB synced write/read byte verification", details: "", metrics: [], notes: "", checked_at: null },
@@ -135,6 +142,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "plugged_load_drain", name: "Plugged-In Load & Charger Hold Check", category: "Power & Battery", status: "pending", summary: "Detects weak/fake brick battery drain under AC load", details: "", metrics: [], notes: "", checked_at: null },
   { id: "idle_power_drain", name: "Idle Power Draw & Wake Blockers", category: "Power & Battery", status: "pending", summary: "Detects high idle drain from awake dGPU / C-state blockers", details: "", metrics: [], notes: "", checked_at: null },
   { id: "sleep_standby", name: "Sleep & Modern Standby Drain", category: "Power & Battery", status: "pending", summary: "Detects S0 Network-Connected sleep drain bug", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "boot_power_behavior", name: "POST Delay & Cold Boot Behavior Audit", category: "Power & Battery", status: "pending", summary: "Checks FwPOSTTime & Event 100 BootDuration for POST/boot hangs", details: "", metrics: [], notes: "", checked_at: null },
   // 6. Thermals & Cooling
   { id: "thermal", name: "Thermal & Cooling Headroom", category: "Thermals & Cooling", status: "pending", summary: "Pre/post-burst CPU sensor temperatures", details: "", metrics: [], notes: "", checked_at: null },
   { id: "thermal_throttle", name: "Sustained Thermal Throttle Check", category: "Thermals & Cooling", status: "pending", summary: "Detects dried paste or clogged fans under sustained load", details: "", metrics: [], notes: "", checked_at: null },
@@ -146,6 +154,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "bluetooth", name: "Bluetooth Controller", category: "Network & Wireless", status: "pending", summary: "Bluetooth radio & OS driver status", details: "", metrics: [], notes: "", checked_at: null },
   { id: "dns_proxy_hijack", name: "DNS Resolution, Proxy & HOSTS Hijack", category: "Network & Wireless", status: "pending", summary: "Checks malicious proxy/PAC, HOSTS redirects & DNS speed", details: "", metrics: [], notes: "", checked_at: null },
   { id: "wifi_capabilities", name: "Wi-Fi Standard (5/6/6E/7) & Link Rate", category: "Network & Wireless", status: "pending", summary: "Verifies negotiated 802.11ax/be/ac PHY mode, band & Mbps", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "wifi_bt_deep_audit", name: "Wi-Fi Antenna, 24H2 6GHz & Bluetooth Stack Audit", category: "Network & Wireless", status: "pending", summary: "Detects weak antenna RSSI (<45%), 24H2 320MHz & Bluetooth endpoints", details: "", metrics: [], notes: "", checked_at: null },
   // 8. Display, Audio & Camera
   { id: "display", name: "Display Panel & Real Refresh Rate", category: "Display, Audio & Camera", status: "pending", summary: "Monitors + measured Hz (60/120/144Hz), P3 gamut & DPR", details: "", metrics: [], notes: "", checked_at: null },
   { id: "audio_out", name: "Speakers & Acoustic Output", category: "Display, Audio & Camera", status: "pending", summary: "OS sound devices + automated 1.2kHz chirp loopback", details: "", metrics: [], notes: "", checked_at: null },
@@ -156,7 +165,8 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "touchpad", name: "Touchpad & Pointing Device", category: "Input & External Ports", status: "pending", summary: "OS pointing/trackpad HID controller health", details: "", metrics: [], notes: "", checked_at: null },
   { id: "usb_ports", name: "USB Controllers & Ports", category: "Input & External Ports", status: "pending", summary: "USB host controllers, hubs & device error check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "thunderbolt_usbc", name: "USB-C PD & Thunderbolt Controller", category: "Input & External Ports", status: "pending", summary: "UCM / USB4 / Thunderbolt controller driver & bus health", details: "", metrics: [], notes: "", checked_at: null },
-  { id: "thunderbolt_tunneling", name: "Thunderbolt / USB4 Tunneling Verification", category: "Input & External Ports", status: "pending", summary: "Distinguishes real Thunderbolt/USB4 PCIe routers from plain USB-C", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "thunderbolt_tunneling", name: "Thunderbolt / USB4 Controller Presence Check", category: "Input & External Ports", status: "pending", summary: "Distinguishes Thunderbolt/USB4 PCIe controllers from plain USB-C", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "ethernet_secondary_io", name: "Ethernet Link Negotiation, SD & Sensors", category: "Input & External Ports", status: "pending", summary: "Checks 1Gbps vs 100Mbps Ethernet wire-pair fault, SD & ALS/IR", details: "", metrics: [], notes: "", checked_at: null },
   // 10. Motherboard & Firmware
   { id: "firmware", name: "Motherboard, BIOS & TPM", category: "Motherboard & Firmware", status: "pending", summary: "Baseboard model, BIOS version & TPM status", details: "", metrics: [], notes: "", checked_at: null },
   { id: "acpi_ec_errors", name: "ACPI & Embedded Controller (EC) Audit", category: "Motherboard & Firmware", status: "pending", summary: "30d ACPI/EC timeout logs affecting fans, battery & sleep", details: "", metrics: [], notes: "", checked_at: null },
@@ -171,6 +181,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "biometrics", name: "Fingerprint & Biometrics Sensor", category: "OS, Security & Software", status: "pending", summary: "Checks fingerprint / IR biometric controller health", details: "", metrics: [], notes: "", checked_at: null },
   { id: "bitlocker_mdm", name: "MDM Corporate Lock & Encryption", category: "OS, Security & Software", status: "pending", summary: "Checks AzureAD/Domain/MDM enrollment & BitLocker/LUKS", details: "", metrics: [], notes: "", checked_at: null },
   { id: "stolen_lock_audit", name: "Stolen / Corporate Lock & Autopilot Audit", category: "OS, Security & Software", status: "pending", summary: "Unified Autopilot, Domain, BitLocker & Computrace buyer lock check", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "deep_ownership_lock", name: "Deep Ownership, Intune & Recovery-Key Audit", category: "OS, Security & Software", status: "pending", summary: "Checks Intune UPN, BitLocker key protectors, MDM & Computrace stub", details: "", metrics: [], notes: "", checked_at: null },
   { id: "fresh_install_audit", name: "Fresh-Install, Activation & Leftover User Check", category: "OS, Security & Software", status: "pending", summary: "Checks Windows activation, OS age & previous-owner user profiles", details: "", metrics: [], notes: "", checked_at: null },
   { id: "secure_boot", name: "UEFI Secure Boot & OS Mode", category: "OS, Security & Software", status: "pending", summary: "UEFI Secure Boot state & OS edition check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "os_activation", name: "OS License & KMS Scam Check", category: "OS, Security & Software", status: "pending", summary: "Verifies genuine OEM/Retail OS vs KMS volume crack", details: "", metrics: [], notes: "", checked_at: null },
@@ -228,6 +239,11 @@ const REPAIR_HINTS: Record<string, string> = {
   oem_driver_bios_audit: "Blank/generic SMBIOS serial or Microsoft Basic fallback driver — inspect for swapped board or dead chip.",
   counterfeit_ssd_check: "SSD bus mismatch or aliasing error — inspect for SATA-instead-of-NVMe or counterfeit drive.",
   fresh_install_audit: "Leftover seller user profiles, old install, or unactivated Windows — wipe and clean-install OS.",
+  deep_ownership_lock: "Intune/MDM enrollment, BitLocker, or Computrace found — verify full unenrollment before paying.",
+  wifi_bt_deep_audit: "Low Wi-Fi signal (<45%) or legacy 160MHz/WPA2 cap — check antenna connectors & drivers.",
+  upgradability_serviceability: "RAM is soldered with zero open slots — buy the capacity you need long term.",
+  boot_power_behavior: "Slow POST (>20s) or slow OS boot (>60s) — inspect USB devices, BIOS settings & SSD health.",
+  ethernet_secondary_io: "Ethernet linked at 100 Mbps (broken Gigabit pair) or secondary SD/sensor fault.",
 };
 
 const DEAL_BREAKER_IDS = [
@@ -271,6 +287,8 @@ const MANUAL_TESTS = [
   { id: "webcam", name: "Camera Lens Clarity" },
   { id: "ports", name: "Physical Plug/Unplug Check" },
   { id: "touchscreen", name: "Touchscreen & Stylus Dead-Zones" },
+  { id: "liquid", name: "Liquid Damage & Corrosion STOP" },
+  { id: "biometrics_io", name: "Biometrics, HDMI & SD Slot" },
 ] as const;
 
 const ICON_MAP: Record<string, typeof Cpu> = {
@@ -337,6 +355,11 @@ const ICON_MAP: Record<string, typeof Cpu> = {
   oem_driver_bios_audit: ShieldCheck,
   counterfeit_ssd_check: HardDrive,
   fresh_install_audit: ShieldCheck,
+  deep_ownership_lock: ShieldAlert,
+  wifi_bt_deep_audit: Wifi,
+  upgradability_serviceability: MemoryStick,
+  boot_power_behavior: Activity,
+  ethernet_secondary_io: Usb,
 };
 
 const LAB_STORAGE_KEY = "probiq_last_hardware_lab_v1";
@@ -546,6 +569,33 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
         checked_at: new Date().toISOString(),
       });
       return enriched.status;
+    } catch (e) {
+      updateRow(id, {
+        status: "fail",
+        summary: `Probe error: ${String(e)}`,
+        checked_at: new Date().toISOString(),
+      });
+      return "fail";
+    }
+  };
+
+  const runCounterfeitSsdWithExpected = async (
+    advBus: string,
+    advGb: number
+  ): Promise<TestStatus> => {
+    const id = "counterfeit_ssd_check";
+    updateRow(id, { status: "running" });
+    try {
+      const res = await runCounterfeitSsdAudit(advBus, advGb);
+      updateRow(id, {
+        status: res.status,
+        summary: res.summary,
+        details: res.details,
+        metrics: res.metrics,
+        duration_ms: res.duration_ms,
+        checked_at: new Date().toISOString(),
+      });
+      return res.status;
     } catch (e) {
       updateRow(id, {
         status: "fail",
@@ -972,11 +1022,13 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
                   <>
                     <div className="font-medium" style={{ color: "var(--accent)" }}>{modelMatch.label}</div>
                     <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                      {modelMatch.typicalUsedPricePkr} · {modelMatch.oemChargerWattage}W OEM Brick
+                      {modelMatch.typicalUsedPricePkr} · {modelMatch.oemChargerWattage}W OEM Brick · {modelMatch.ramSlots}
                     </div>
-                    <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      Watch: {modelMatch.knownTraps[0]}
-                    </div>
+                    <ul className="list-disc pl-4 space-y-0.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                      {modelMatch.knownTraps.map((trap, idx) => (
+                        <li key={idx}>{trap}</li>
+                      ))}
+                    </ul>
                   </>
                 ) : (
                   <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
@@ -1438,6 +1490,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
             tests.map((t) => [t.id, { status: t.status, summary: t.summary, details: t.details }])
           )}
           onRunProbe={runSingle}
+          onRunCounterfeitSsd={runCounterfeitSsdWithExpected}
           onToast={onToast}
         />
       )}
@@ -1674,6 +1727,48 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
                   },
                 }));
                 onToast(`Touchscreen/stylus check recorded: ${status.toUpperCase()}`);
+              }}
+            />
+          )}
+          {manualId === "liquid" && (
+            <LiquidDamageCheck
+              onComplete={(status, summary, details) => {
+                setManualResults((p) => ({
+                  ...p,
+                  manual_liquid: {
+                    id: "manual_liquid",
+                    name: "Liquid Damage & Corrosion STOP Check",
+                    category: "Motherboard & Firmware",
+                    kind: "interactive",
+                    status,
+                    summary,
+                    details,
+                    notes: "",
+                    checked_at: new Date().toISOString(),
+                  },
+                }));
+                onToast(`Liquid damage check recorded: ${status.toUpperCase()}`);
+              }}
+            />
+          )}
+          {manualId === "biometrics_io" && (
+            <BiometricsSensorsTest
+              onComplete={(status, summary, details) => {
+                setManualResults((p) => ({
+                  ...p,
+                  manual_biometrics_io: {
+                    id: "manual_biometrics_io",
+                    name: "Biometrics, HDMI & SD Slot Verification",
+                    category: "Input & External Ports",
+                    kind: "interactive",
+                    status,
+                    summary,
+                    details,
+                    notes: "",
+                    checked_at: new Date().toISOString(),
+                  },
+                }));
+                onToast(`Biometrics & secondary I/O check recorded: ${status.toUpperCase()}`);
               }}
             />
           )}

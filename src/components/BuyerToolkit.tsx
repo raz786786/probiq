@@ -22,6 +22,7 @@ interface BuyerToolkitProps {
   identity: SystemIdentity | null;
   testStatuses: Record<string, { status: TestStatus; summary: string; details: string }>;
   onRunProbe: (id: string) => Promise<TestStatus>;
+  onRunCounterfeitSsd: (advBus: string, advGb: number) => Promise<TestStatus>;
   onToast: (msg: string) => void;
 }
 
@@ -66,6 +67,7 @@ export default function BuyerToolkit({
   identity,
   testStatuses,
   onRunProbe,
+  onRunCounterfeitSsd,
   onToast,
 }: BuyerToolkitProps) {
   const [overview, setOverview] = useState<SystemOverview | null>(null);
@@ -384,7 +386,7 @@ export default function BuyerToolkit({
               disabled={busyKey !== null}
               onClick={async () => {
                 setBusyKey("ssd");
-                await onRunProbe("counterfeit_ssd_check");
+                await onRunCounterfeitSsd(advSsdBus, Number(advSsdSizeGb));
                 setBusyKey(null);
               }}
             >
@@ -575,6 +577,7 @@ export default function BuyerToolkit({
               onClick={async () => {
                 setBusyKey("lock");
                 await onRunProbe("stolen_lock_audit");
+                await onRunProbe("deep_ownership_lock");
                 await onRunProbe("bitlocker_mdm");
                 await onRunProbe("bios_firmware_audit");
                 await onRunProbe("oem_driver_bios_audit");

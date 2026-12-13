@@ -47,7 +47,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "dashboard", label: "Overview", group: "Inspection", Icon: LayoutDashboard, shortcut: "1" },
-  { id: "laptop-lab", label: "Hardware Lab (63)", group: "Inspection", Icon: Laptop, shortcut: "2", badge: "AUTO" },
+  { id: "laptop-lab", label: "Hardware Lab (68)", group: "Inspection", Icon: Laptop, shortcut: "2", badge: "AUTO" },
   { id: "benchmarks", label: "Benchmarks & Stress", group: "Analysis", Icon: Zap, shortcut: "3" },
   { id: "diagnostics", label: "Health & Logs", group: "Analysis", Icon: Stethoscope, shortcut: "4" },
   { id: "utilities", label: "OS Utilities", group: "Toolkit", Icon: Wrench, shortcut: "5" },

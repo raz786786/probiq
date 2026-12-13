@@ -1,4 +1,5 @@
 import type { TestStatus } from "../types/hardware";
+import { getVramSampleRegions } from "../utils/diagnosticsLogic";
 
 export interface BrowserProbeEnrichment {
   statusOverride?: TestStatus;
@@ -292,7 +293,7 @@ export async function runAutoVramTextureProbe(): Promise<BrowserProbeEnrichment>
     gl.compileShader(vs);
     gl.shaderSource(
       fs,
-      "precision highp float;uniform sampler2D uTex;void main(){vec2 tc=(floor(gl_FragCoord.xy)+0.5)/2048.0;gl_FragColor=texture2D(uTex,tc);}"
+      "precision highp float;uniform sampler2D uTex;uniform vec2 uTileOffset;void main(){vec2 tc=(floor(gl_FragCoord.xy)+uTileOffset+0.5)/2048.0;gl_FragColor=texture2D(uTex,tc);}"
     );
     gl.compileShader(fs);
     const prog = gl.createProgram();
@@ -390,6 +391,8 @@ export async function runAutoVramTextureProbe(): Promise<BrowserProbeEnrichment>
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
+    const tileLoc = gl.getUniformLocation(prog, "uTileOffset");
+    const regions = getVramSampleRegions(texSize, readDim);
 
     const t0 = performance.now();
     let mismatches = 0;
@@ -398,22 +401,25 @@ export async function runAutoVramTextureProbe(): Promise<BrowserProbeEnrichment>
     for (const pat of patternFns) {
       pat.fill();
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, texSize, texSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      gl.viewport(0, 0, 512, 512);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.finish();
+      for (const reg of regions) {
+        gl.uniform2f(tileLoc, reg.ox, reg.oy);
+        gl.viewport(0, 0, 512, 512);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.finish();
 
-      if (gl.getError() !== gl.NO_ERROR) glErrors++;
-      gl.readPixels(0, 0, readDim, readDim, gl.RGBA, gl.UNSIGNED_BYTE, readBuf);
-      for (let y = 0; y < readDim; y++) {
-        for (let x = 0; x < readDim; x++) {
-          const ri = (y * readDim + x) * 4;
-          const ti = (y * texSize + x) * 4;
-          if (
-            Math.abs(readBuf[ri] - pixels[ti]) > 2 ||
-            Math.abs(readBuf[ri + 1] - pixels[ti + 1]) > 2 ||
-            Math.abs(readBuf[ri + 2] - pixels[ti + 2]) > 2
-          ) {
-            mismatches++;
+        if (gl.getError() !== gl.NO_ERROR) glErrors++;
+        gl.readPixels(0, 0, readDim, readDim, gl.RGBA, gl.UNSIGNED_BYTE, readBuf);
+        for (let y = 0; y < readDim; y++) {
+          for (let x = 0; x < readDim; x++) {
+            const ri = (y * readDim + x) * 4;
+            const ti = ((reg.oy + y) * texSize + (reg.ox + x)) * 4;
+            if (
+              Math.abs(readBuf[ri] - pixels[ti]) > 2 ||
+              Math.abs(readBuf[ri + 1] - pixels[ti + 1]) > 2 ||
+              Math.abs(readBuf[ri + 2] - pixels[ti + 2]) > 2
+            ) {
+              mismatches++;
+            }
           }
         }
       }
@@ -426,15 +432,15 @@ export async function runAutoVramTextureProbe(): Promise<BrowserProbeEnrichment>
     gl.deleteShader(fs);
 
     const pixelOk = glErrors === 0 && mismatches === 0;
-    const totalPx = readDim * readDim * patternFns.length;
+    const totalPx = readDim * readDim * regions.length * patternFns.length;
     return {
       statusOverride: pixelOk ? undefined : "fail",
       extraDetails: pixelOk
-        ? `64 MB (4×16 MB) per-pixel VRAM write/readback verified (${totalPx.toLocaleString()} px sampled, ${elapsedMs}ms, 0 errors)`
-        : `VRAM per-pixel mismatch (${mismatches} errors across ${totalPx.toLocaleString()} px, glErrs=${glErrors}) — retest at stock GPU clocks if overclocked`,
+        ? `64 MB (4×16 MB) per-pixel VRAM write/readback verified across ${regions.length} texture regions (${totalPx.toLocaleString()} px sampled, ${elapsedMs}ms, 0 errors)`
+        : `VRAM per-pixel mismatch (${mismatches} errors across ${totalPx.toLocaleString()} px / ${regions.length} regions, glErrs=${glErrors}) — retest at stock GPU clocks if overclocked`,
       extraMetrics: [
-        `VRAM 64MB (4×16MB Per-Pixel): ${pixelOk ? "0 Errors" : `${mismatches} Errors`}`,
-        `Sampled: ${totalPx.toLocaleString()} px · ${elapsedMs}ms`,
+        `VRAM 64MB (4×16MB, ${regions.length} Zones): ${pixelOk ? "0 Errors" : `${mismatches} Errors`}`,
+        `Verified: ${totalPx.toLocaleString()} px · ${elapsedMs}ms`,
       ],
     };
   } catch {

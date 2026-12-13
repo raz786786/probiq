@@ -51,6 +51,7 @@ pub fn run() {
             commands::save_ai_config,
             commands::send_ai_message,
             commands::run_hardware_test,
+            commands::run_counterfeit_ssd_audit,
             commands::run_all_hardware_tests,
             commands::launch_builtin_diag,
         ])

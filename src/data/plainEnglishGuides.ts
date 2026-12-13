@@ -37,7 +37,7 @@ export function formatRepairCost(
 
 /**
  * Everyday, non-technical explanations, cost-ordered fix steps, and repair-cost
- * estimates across all 56 automated hardware/OS checks.
+ * estimates across all 68 automated hardware/OS checks.
  */
 export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
   cpu: {
@@ -509,6 +509,46 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Ask if a genuine Windows key is tied to the motherboard, then wipe all partitions and do a clean Windows install before signing in.",
     repairCostUsd: [0, 30],
     repairCostPkr: [0, 4000],
+  },
+  deep_ownership_lock: {
+    meaning:
+      "Intune enrollment, Azure AD/Enterprise join, BitLocker recovery lock, or Computrace stub was found — risk of remote lockout after wipe.",
+    action:
+      "Confirm BIOS Supervisor password manually and require the seller to unenroll the device completely from company MDM/Autopilot before paying.",
+    repairCostUsd: [100, 250],
+    repairCostPkr: [18000, 45000],
+  },
+  wifi_bt_deep_audit: {
+    meaning:
+      "Wi-Fi signal is very weak (<45% near router — loose antenna wire), WPA2 blocks 6 GHz/Wi-Fi 7, or OS build is older than Windows 11 24H2 (capped at 160 MHz).",
+    action:
+      "Test right next to a 5/6 GHz router; if signal remains low, inspect internal M.2 antenna snap connectors and update wireless drivers.",
+    repairCostUsd: [20, 55],
+    repairCostPkr: [3500, 9500],
+  },
+  upgradability_serviceability: {
+    meaning:
+      "RAM is soldered with zero open upgrade slots (LPDDR/unified), so whatever memory capacity is installed now cannot be upgraded later.",
+    action:
+      "Think carefully before buying an 8 GB soldered laptop — pay extra up front for 16 GB+ if your work needs more RAM.",
+    repairCostUsd: [0, 0],
+    repairCostPkr: [0, 0],
+  },
+  boot_power_behavior: {
+    meaning:
+      "BIOS POST took over 20 seconds or Windows boot took over 60 seconds — often USB enumeration hangs, failing SSDs, or heavy startup bloat.",
+    action:
+      "Check cold Restart timing in BIOS and disable fast-startup masking to be sure the laptop isn't stalling on POST.",
+    repairCostUsd: [0, 60],
+    repairCostPkr: [0, 10000],
+  },
+  ethernet_secondary_io: {
+    meaning:
+      "Wired Ethernet negotiated 100 Mbps instead of 1000 Mbps Gigabit (usually a broken pin/pair in the port or cable) or a secondary sensor/card reader reported an error.",
+    action:
+      "Try a verified Cat6 Ethernet cable and check Device Manager for the SD card reader, IR camera, and biometric sensor.",
+    repairCostUsd: [25, 70],
+    repairCostPkr: [4000, 12000],
   },
 };
 

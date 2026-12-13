@@ -1,0 +1,75 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { matchModelBaseline, MODEL_BASELINES } from "../src/data/modelBaselines.ts";
+import { getOemDiagnosticsGuide } from "../src/data/oemDiagnostics.ts";
+import {
+  formatRepairCost,
+  getPlainEnglishGuide,
+  getRepairCostRange,
+} from "../src/data/plainEnglishGuides.ts";
+import {
+  classifyFanAcoustic,
+  getVramSampleRegions,
+  summarizeBand,
+} from "../src/utils/diagnosticsLogic.ts";
+
+describe("Probiq frontend domain logic", () => {
+  it("matches curated laptop baselines without silent fallback when unknown", () => {
+    const t480 = matchModelBaseline("20L5CTO1WW ThinkPad T480", "i5-8350U");
+    assert.ok(t480);
+    assert.equal(t480.id, "thinkpad-t480");
+    assert.ok(t480.knownTraps.length >= 2);
+    assert.equal(t480.solderedRam, false);
+
+    const unknown = matchModelBaseline("Nonexistent Brand Model XYZ", "Generic CPU");
+    assert.equal(unknown, null);
+    assert.equal(MODEL_BASELINES.length, 9);
+  });
+
+  it("maps OEM diagnostics guides cleanly and uses 'other' for unknown vendors", () => {
+    assert.equal(getOemDiagnosticsGuide("LENOVO").brandKey, "lenovo");
+    assert.equal(getOemDiagnosticsGuide("Hewlett-Packard").brandKey, "hp");
+    const unknown = getOemDiagnosticsGuide("Custom Whitebox PC");
+    assert.equal(unknown.brandKey, "other");
+  });
+
+  it("formats PKR & USD repair cost estimates consistently", () => {
+    const guide = getPlainEnglishGuide("battery_voltage_drop");
+    const usd = getRepairCostRange(guide, "USD");
+    const pkr = getRepairCostRange(guide, "PKR");
+    assert.deepEqual(usd, [60, 140]);
+    assert.deepEqual(pkr, [12000, 25000]);
+    assert.ok(formatRepairCost(pkr!, "PKR").includes("PKR 12,000"));
+    assert.ok(formatRepairCost(usd!, "USD").includes("$60–$140"));
+  });
+
+  it("computes 5 distinct VRAM sampling zones across corners and center", () => {
+    const regions = getVramSampleRegions(2048, 64);
+    assert.equal(regions.length, 5);
+    assert.deepEqual(
+      regions.map((r) => [r.ox, r.oy]),
+      [
+        [0, 0],
+        [1984, 0],
+        [992, 992],
+        [0, 1984],
+        [1984, 1984],
+      ]
+    );
+  });
+
+  it("distinguishes coil whine from tonal bearing rattle and broadband airflow", () => {
+    const low = summarizeBand([-75, -72, -70], "Low", "80-250");
+    const mid = summarizeBand([-70, -68, -66, -65], "Mid", "250-900");
+    const highMid = summarizeBand([-72, -70, -68], "HighMid", "900-2000");
+    const whineSpike = summarizeBand([-75, -74, -72, -40], "Whine", "2k-15k");
+    assert.equal(classifyFanAcoustic(low, mid, highMid, whineSpike).kind, "coil_whine");
+
+    const quietWhine = summarizeBand([-75, -74, -72], "Whine", "2k-15k");
+    const rattleSpike = summarizeBand([-72, -70, -68, -42], "Mid", "250-900");
+    assert.equal(classifyFanAcoustic(low, rattleSpike, highMid, quietWhine).kind, "bearing_rattle");
+
+    const flatAirflow = summarizeBand([-54, -53, -52, -51], "Mid", "250-900");
+    assert.equal(classifyFanAcoustic(low, flatAirflow, highMid, quietWhine).kind, "airflow");
+  });
+});

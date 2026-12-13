@@ -1,33 +1,14 @@
 import { useState } from "react";
 import { AlertTriangle, Check, Mic, Volume2, X } from "lucide-react";
 import type { TestStatus } from "../../types/hardware";
+import {
+  classifyFanAcoustic,
+  summarizeBand,
+  type BandStats,
+} from "../../utils/diagnosticsLogic";
 
 interface FanNoiseTestProps {
   onComplete: (status: TestStatus, summary: string, details: string) => void;
-}
-
-interface BandStats {
-  label: string;
-  range: string;
-  peakDb: number;
-  medianDb: number;
-  crestDb: number;
-}
-
-function summarizeBand(values: number[], label: string, range: string): BandStats {
-  if (values.length === 0) {
-    return { label, range, peakDb: -120, medianDb: -120, crestDb: 0 };
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const peakDb = sorted[sorted.length - 1];
-  const medianDb = sorted[Math.floor(sorted.length / 2)];
-  return {
-    label,
-    range,
-    peakDb: Math.round(peakDb),
-    medianDb: Math.round(medianDb),
-    crestDb: Math.round((peakDb - medianDb) * 10) / 10,
-  };
 }
 
 export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
@@ -35,6 +16,7 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
   const [peakHz, setPeakHz] = useState<number | null>(null);
   const [relDb, setRelDb] = useState<number | null>(null);
   const [bands, setBands] = useState<BandStats[]>([]);
+  const [powerContext, setPowerContext] = useState<"battery" | "pd_charger">("pd_charger");
   const [classification, setClassification] = useState<string | null>(null);
 
   const runAcousticSample = async () => {
@@ -97,25 +79,10 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
       setPeakHz(Math.round(maxFreq));
       setRelDb(Math.round(maxVal));
 
-      if (whine.peakDb > -48 && whine.crestDb >= 14) {
-        setClassification(
-          "Narrowband high-frequency spike (2–15 kHz, high spectral crest) — Electronics Coil Whine. Normal switching noise, does NOT wear bearings or harm components."
-        );
-      } else if ((mid.peakDb > -52 && mid.crestDb >= 12) || (highMid.peakDb > -52 && highMid.crestDb >= 12)) {
-        setClassification(
-          "Sharp tonal spike in 250–2000 Hz (crest >= 12 dB above broadband floor) — suspicious for Fan Bearing Rattle, loose fin buzz, or blade rub. Inspect carefully."
-        );
-      } else if (mid.peakDb > -58) {
-        setClassification(
-          "Broadband low-crest airflow noise (250–900 Hz without tonal rattle) — Normal cooling fan airflow whoosh."
-        );
-      } else if (low.peakDb > -55 && low.peakDb > mid.peakDb + 5) {
-        setClassification(
-          "Low-frequency hum only (80–250 Hz) — surface/desk resonance or transformer hum rather than fan bearing defect."
-        );
-      } else {
-        setClassification("Quiet ambient floor recorded (fans silent or off at idle).");
-      }
+      const verdict = classifyFanAcoustic(low, mid, highMid, whine);
+      setClassification(
+        `[${powerContext === "pd_charger" ? "USB-C PD Plugged In" : "On Battery"}] ${verdict.text}`
+      );
     } catch {
       setClassification("Microphone unavailable or OS permission denied.");
     } finally {
@@ -141,6 +108,20 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className={powerContext === "battery" ? "btn-primary py-1.5 px-3 text-xs" : "btn-secondary py-1.5 px-3 text-xs"}
+          onClick={() => setPowerContext("battery")}
+        >
+          On Battery
+        </button>
+        <button
+          type="button"
+          className={powerContext === "pd_charger" ? "btn-primary py-1.5 px-3 text-xs" : "btn-secondary py-1.5 px-3 text-xs"}
+          onClick={() => setPowerContext("pd_charger")}
+        >
+          USB-C PD Plugged In
+        </button>
         <button className="btn-primary" disabled={sampling} onClick={runAcousticSample}>
           <Mic size={14} /> {sampling ? "Listening (~3.5s)..." : "Sample 3.5s 4-Band Spectrum"}
         </button>

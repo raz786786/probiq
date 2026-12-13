@@ -87,18 +87,30 @@ export const OEM_DIAG_GUIDES: OemDiagGuide[] = [
     bootKey: "Delete",
     steps: [
       "Tap Delete at the MSI logo to verify BIOS lock status, NVMe slot detection, and fan RPMs.",
-      "Boot into Windows and run Probiq 63-test suite + 10-minute Stress Test.",
+      "Boot into Windows and run Probiq 68-test suite + 10-minute Stress Test.",
     ],
     supportUrl: "https://account.msi.com/services/warranty",
+  },
+  {
+    brandKey: "other",
+    brandLabel: "Unknown / Other Manufacturer",
+    suiteName: "Generic OEM UEFI Diagnostics / System Info",
+    bootKey: "F2 / Delete / Esc (check splash screen)",
+    steps: [
+      "Look at the bottom of the power-on logo screen for the manufacturer's Boot Menu / Diagnostics hotkey.",
+      "Use msinfo32 and Windows Memory Diagnostic below if no built-in pre-boot diagnostics menu is listed.",
+    ],
+    supportUrl: "https://www.google.com/search?q=laptop+pre-boot+diagnostics+key",
   },
 ];
 
 export function getOemDiagnosticsGuide(manufacturer: string): OemDiagGuide {
   const m = manufacturer.toLowerCase();
   for (const g of OEM_DIAG_GUIDES) {
+    if (g.brandKey === "other") continue;
     if (m.includes(g.brandKey) || (g.brandKey === "hp" && m.includes("hewlett"))) {
       return g;
     }
   }
-  return OEM_DIAG_GUIDES[0];
+  return OEM_DIAG_GUIDES[OEM_DIAG_GUIDES.length - 1];
 }

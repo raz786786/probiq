@@ -58,6 +58,8 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
   const [flaggedZones, setFlaggedZones] = useState<string[]>([]);
   const [sweepSecondsLeft, setSweepSecondsLeft] = useState(0);
   const [sweepHue, setSweepHue] = useState(0);
+  const [motionPos, setMotionPos] = useState(0);
+  const [measuredHz, setMeasuredHz] = useState<number | null>(null);
   const [recheckLog, setRecheckLog] = useState<OledRecheckLog | null>(() => loadOledRecheck());
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -93,6 +95,22 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
     }, 500);
     return () => clearInterval(t);
   }, [sweepSecondsLeft > 0]);
+
+  useEffect(() => {
+    let raf = 0;
+    let frameCount = 0;
+    const startTs = performance.now();
+    const tick = (now: number) => {
+      frameCount++;
+      setMotionPos((p) => (p + 2.2) % 100);
+      if (now - startTs >= 1000 && measuredHz === null) {
+        setMeasuredHz(Math.round((frameCount * 1000) / Math.max(1, now - startTs)));
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const toggleFullscreen = async () => {
     try {
@@ -168,9 +186,17 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
           color: "var(--text-secondary)",
         }}
       >
-        <strong>Inspection Tip:</strong> Wipe dust off first (dust mimics dead pixels).{" "}
+        <strong>Inspection Tip:</strong> Wipe dust off first (never press hard on an OLED panel).{" "}
         <strong>IPS glow</strong> shifts as you tilt your head; <strong>backlight bleed</strong> stays fixed.{" "}
-        Temporary image retention fades in minutes; <strong>OLED burn-in</strong> stays permanent.
+        Tilt lid slowly — flicker changing with lid angle indicates an <strong>eDP flex cable</strong> fault. Software cannot measure PWM Hz (use phone slow-mo/1/2000s shutter for PWM flicker risk).
+        <div className="mt-2 flex items-center gap-3">
+          <span className="font-mono-num">
+            Frame-Locked Motion Bar ({measuredHz ? `${measuredHz} Hz` : "measuring..."}):
+          </span>
+          <div className="flex-1 h-4 rounded relative overflow-hidden" style={{ background: "#0f172a" }}>
+            <div style={{ position: "absolute", left: `${motionPos}%`, top: 0, bottom: 0, width: 14, background: "#38bdf8" }} />
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2">

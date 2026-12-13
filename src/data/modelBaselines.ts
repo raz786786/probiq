@@ -6,6 +6,11 @@ export interface ModelBaseline {
   maxSafeLoadTempC: number;
   oemChargerWattage: number;
   typicalUsedPricePkr: string;
+  ramSlots: string;
+  solderedRam: boolean;
+  m2Slots: number;
+  wifiReplaceable: boolean;
+  serviceManualUrl: string;
   knownTraps: string[];
 }
 
@@ -18,6 +23,11 @@ export const MODEL_BASELINES: ModelBaseline[] = [
     maxSafeLoadTempC: 88,
     oemChargerWattage: 65,
     typicalUsedPricePkr: "PKR 52,000 – 72,000",
+    ramSlots: "2× DDR4 SODIMM (up to 64 GB)",
+    solderedRam: false,
+    m2Slots: 1,
+    wifiReplaceable: true,
+    serviceManualUrl: "https://pcsupport.lenovo.com/us/en/products/laptops-and-netbooks/thinkpad-t-series-laptops/thinkpad-t480-type-20l5-20l6",
     knownTraps: [
       "Thunderbolt NVM firmware bug kills Type-C charging if unpatched — check Thunderbolt Router & USB-C charging both ports!",
       "Many refurbished units have external 24Wh battery missing or dead internal bridge battery.",
@@ -32,6 +42,11 @@ export const MODEL_BASELINES: ModelBaseline[] = [
     maxSafeLoadTempC: 92,
     oemChargerWattage: 65,
     typicalUsedPricePkr: "PKR 78,000 – 125,000",
+    ramSlots: "1× Soldered (8/16GB) + 1× Free SODIMM",
+    solderedRam: true,
+    m2Slots: 1,
+    wifiReplaceable: false,
+    serviceManualUrl: "https://pcsupport.lenovo.com/us/en/products/laptops-and-netbooks/thinkpad-t-series-laptops/thinkpad-t14-type-20s0-20s1",
     knownTraps: [
       "One RAM stick is soldered (8GB or 16GB) + 1 open SODIMM slot — check Upgradeability test before assuming dual slots.",
       "Intel models often have Computrace/Absolute or corporate MDM left active — run Stolen/Lock Audit.",
@@ -45,6 +60,11 @@ export const MODEL_BASELINES: ModelBaseline[] = [
     maxSafeLoadTempC: 90,
     oemChargerWattage: 65,
     typicalUsedPricePkr: "PKR 80,000 – 155,000",
+    ramSlots: "0× Slots (100% Soldered LPDDR3/4x)",
+    solderedRam: true,
+    m2Slots: 1,
+    wifiReplaceable: false,
+    serviceManualUrl: "https://pcsupport.lenovo.com/us/en/products/laptops-and-netbooks/thinkpad-x-series-laptops/thinkpad-x1-carbon",
     knownTraps: [
       "RAM is 100% soldered (LPDDR3/LPDDR4x) — never buy 8GB expecting an upgrade.",
       "High corporate lease rate: strictly verify Clean Ownership & BIOS Supervisor Lock.",
@@ -58,6 +78,11 @@ export const MODEL_BASELINES: ModelBaseline[] = [
     maxSafeLoadTempC: 92,
     oemChargerWattage: 65,
     typicalUsedPricePkr: "PKR 75,000 – 115,000",
+    ramSlots: "5420: 2× SODIMM · 7420: 100% Soldered",
+    solderedRam: false,
+    m2Slots: 1,
+    wifiReplaceable: true,
+    serviceManualUrl: "https://www.dell.com/support/home/en-us/products",
     knownTraps: [
       "11th Gen i5/i7 runs hot on dried factory paste — watch 10-min core delta (>=12°C = repaste).",
       "Check Dell SupportAssist/BIOS Computrace & verify both USB-C Thunderbolt ports charge cleanly.",
@@ -71,6 +96,11 @@ export const MODEL_BASELINES: ModelBaseline[] = [
     maxSafeLoadTempC: 90,
     oemChargerWattage: 65,
     typicalUsedPricePkr: "PKR 78,000 – 120,000",
+    ramSlots: "2× DDR4 SODIMM (up to 64 GB)",
+    solderedRam: false,
+    m2Slots: 1,
+    wifiReplaceable: true,
+    serviceManualUrl: "https://support.hp.com/us-en/products",
     knownTraps: [
       "HP Sure Start / BIOS Admin Lock is very common on imported corporate pulls.",
       "Dual SODIMM slots up to 64GB — check RAM channels for single-stick downgrades.",
@@ -84,6 +114,11 @@ export const MODEL_BASELINES: ModelBaseline[] = [
     maxSafeLoadTempC: 95,
     oemChargerWattage: 130,
     typicalUsedPricePkr: "PKR 165,000 – 320,000",
+    ramSlots: "2× DDR4/DDR5 SODIMM",
+    solderedRam: false,
+    m2Slots: 2,
+    wifiReplaceable: false,
+    serviceManualUrl: "https://www.dell.com/support/home/en-us/products",
     knownTraps: [
       "Requires full 130W Dell Type-C/OEM brick — 65W/100W third-party chargers throttle GPU & drain battery under load.",
       "OLED configurations prone to taskbar burn-in (check 5% Dark Gray test!) and hinge chassis looseness.",
@@ -97,6 +132,11 @@ export const MODEL_BASELINES: ModelBaseline[] = [
     maxSafeLoadTempC: 94,
     oemChargerWattage: 230,
     typicalUsedPricePkr: "PKR 165,000 – 295,000",
+    ramSlots: "2× DDR4/DDR5 SODIMM",
+    solderedRam: false,
+    m2Slots: 2,
+    wifiReplaceable: true,
+    serviceManualUrl: "https://pcsupport.lenovo.com/us/en",
     knownTraps: [
       "Needs OEM 230W/300W slim-tip charger; copy 135W bricks fail Combined Stress power hold.",
       "Check RTX dGPU for Event 4101 TDR resets & Code 43 faults.",
@@ -110,6 +150,11 @@ export const MODEL_BASELINES: ModelBaseline[] = [
     maxSafeLoadTempC: 95,
     oemChargerWattage: 180,
     typicalUsedPricePkr: "PKR 175,000 – 310,000",
+    ramSlots: "1× Soldered + 1× SODIMM (GA403 soldered)",
+    solderedRam: true,
+    m2Slots: 1,
+    wifiReplaceable: true,
+    serviceManualUrl: "https://rog.asus.com/support/",
     knownTraps: [
       "Liquid-metal models show high Core Delta (>=12°C) if liquid metal pooled — run Thermal-Paste Test!",
       "MediaTek Wi-Fi cards often swapped/unstable (check Wi-Fi Jitter & PHY Standard).",
@@ -123,6 +168,11 @@ export const MODEL_BASELINES: ModelBaseline[] = [
     maxSafeLoadTempC: 94,
     oemChargerWattage: 67,
     typicalUsedPricePkr: "PKR 175,000 – 420,000",
+    ramSlots: "0× (Unified Soldered Memory)",
+    solderedRam: true,
+    m2Slots: 0,
+    wifiReplaceable: false,
+    serviceManualUrl: "https://support.apple.com/manuals",
     knownTraps: [
       "Check Apple MDM / Activation Lock carefully before paying.",
       "Zero post-purchase RAM or SSD upgrades — verify exact capacity & TBW.",

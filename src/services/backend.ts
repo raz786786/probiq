@@ -617,6 +617,19 @@ export async function runAllHardwareTests(): Promise<AutoHardwareTestResult[]> {
   return invoke<AutoHardwareTestResult[]>("run_all_hardware_tests");
 }
 
+export async function runCounterfeitSsdAudit(
+  advertisedBus?: string,
+  advertisedGb?: number
+): Promise<AutoHardwareTestResult> {
+  if (!isTauriRuntime()) {
+    return runHardwareTest("counterfeit_ssd_check");
+  }
+  return invoke<AutoHardwareTestResult>("run_counterfeit_ssd_audit", {
+    advertisedBus: advertisedBus ?? null,
+    advertisedGb: advertisedGb ?? null,
+  });
+}
+
 export async function launchBuiltinDiag(tool: "msinfo32" | "mdsched"): Promise<string> {
   if (!isTauriRuntime()) {
     return `Preview mode: run \`${tool}\` directly on Windows.`;

@@ -9,7 +9,29 @@ interface AudioTestProps {
 export default function AudioTest({ onComplete }: AudioTestProps) {
   const [activeChannel, setActiveChannel] = useState<string | null>(null);
   const [testedChannels, setTestedChannels] = useState<string[]>([]);
+  const [distortedSteps, setDistortedSteps] = useState<string[]>([]);
   const ctxRef = useRef<AudioContext | null>(null);
+
+  const playFreqStep = (id: string, hz: number) => {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!ctxRef.current) ctxRef.current = new AudioCtx();
+    const ctx = ctxRef.current;
+    if (ctx.state === "suspended") ctx.resume();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(hz, ctx.currentTime);
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.0);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    setActiveChannel(id);
+    setTestedChannels((p) => (p.includes(id) ? p : [...p, id]));
+    osc.start();
+    osc.stop(ctx.currentTime + 1.05);
+    osc.onended = () => setActiveChannel(null);
+  };
 
   const playTone = (channel: "left" | "right" | "stereo" | "sweep") => {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -95,6 +117,40 @@ export default function AudioTest({ onComplete }: AudioTestProps) {
             </button>
           );
         })}
+      </div>
+
+      <div className="p-3 rounded-xl space-y-2 text-xs" style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}>
+        <div className="font-semibold">Objective Frequency Step Distortion Check (Disable Windows Spatial Sound / EQ first; compare speakers vs headphones):</div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: "hz100", hz: 100, label: "100 Hz (Voice Coil/Buzz)" },
+            { id: "hz440", hz: 440, label: "440 Hz (Mid)" },
+            { id: "hz1000", hz: 1000, label: "1 kHz (Grille Rattle)" },
+            { id: "hz3000", hz: 3000, label: "3 kHz (Treble)" },
+          ].map((step) => {
+            const dist = distortedSteps.includes(step.id);
+            return (
+              <div key={step.id} className="flex items-center gap-1 rounded-lg p-1" style={{ background: "var(--bg-hover)" }}>
+                <button type="button" className="btn-secondary py-1 px-2 text-xs" onClick={() => playFreqStep(step.id, step.hz)}>
+                  {activeChannel === step.id ? "Playing..." : step.label}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDistortedSteps((p) => (p.includes(step.id) ? p.filter((x) => x !== step.id) : [...p, step.id]))
+                  }
+                  className="px-2 py-1 rounded text-[10px] font-semibold"
+                  style={{
+                    background: dist ? "rgba(220,38,38,0.2)" : "rgba(22,163,74,0.16)",
+                    color: dist ? "var(--red)" : "var(--green)",
+                  }}
+                >
+                  {dist ? "Rattle!" : "Clean"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>

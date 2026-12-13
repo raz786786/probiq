@@ -77,6 +77,11 @@ pub const ALL_HARDWARE_TEST_IDS: &[&str] = &[
     "oem_driver_bios_audit",
     "counterfeit_ssd_check",
     "fresh_install_audit",
+    "deep_ownership_lock",
+    "wifi_bt_deep_audit",
+    "upgradability_serviceability",
+    "boot_power_behavior",
+    "ethernet_secondary_io",
 ];
 
 fn run_ps(script: &str) -> Option<String> {
@@ -3909,7 +3914,7 @@ fn test_thunderbolt_tunneling() -> AutoHardwareTestResult {
         let (status, summary) = if any_err {
             ("fail", "Thunderbolt / USB4 host router reporting a device error")
         } else if has_tb_usb4 {
-            ("pass", "True Thunderbolt / USB4 Host Router detected (PCIe + DP tunneling capable)")
+            ("pass", "Thunderbolt / USB4 controller present (inferred — live PCIe/DP tunneling not exercised without TB device)")
         } else if has_ucsi {
             ("warning", "Standard USB-C PD/Alt-Mode only (NO Thunderbolt / USB4 PCIe router detected)")
         } else {
@@ -3918,7 +3923,7 @@ fn test_thunderbolt_tunneling() -> AutoHardwareTestResult {
 
         return AutoHardwareTestResult {
             id: "thunderbolt_tunneling".into(),
-            name: "Thunderbolt / USB4 Tunneling Verification".into(),
+            name: "Thunderbolt / USB4 Controller Presence Check".into(),
             category: "Input & External Ports".into(),
             status: status.into(),
             summary: summary.into(),
@@ -3940,11 +3945,11 @@ fn test_thunderbolt_tunneling() -> AutoHardwareTestResult {
         let has_tb = !out.trim().is_empty();
         AutoHardwareTestResult {
             id: "thunderbolt_tunneling".into(),
-            name: "Thunderbolt / USB4 Tunneling Verification".into(),
+            name: "Thunderbolt / USB4 Controller Presence Check".into(),
             category: "Input & External Ports".into(),
             status: if has_tb { "pass" } else { "warning" }.into(),
             summary: if has_tb {
-                "Thunderbolt / USB4 tunneling router present".into()
+                "Thunderbolt / USB4 controller present (inferred — plug TB device to exercise live tunneling)".into()
             } else {
                 "No Thunderbolt / USB4 router found (standard USB-C or USB-A only)".into()
             },
@@ -4002,11 +4007,11 @@ fn test_charger_emarker_audit() -> AutoHardwareTestResult {
         category: "Power & Battery".into(),
         status: status.into(),
         summary: if under_watt {
-            format!("dGPU laptop receiving only {:.1}W at {:.0}% SoC — likely under-wattage/copy brick or missing 100W eMarker cable", rate_w, pct)
+            format!("dGPU laptop receiving only {:.1}W at {:.0}% SoC (inferred from battery rate — verify OEM brick & 100W eMarker cable)", rate_w, pct)
         } else if slow_unmarked {
-            format!("Slow {:.1}W input at {:.0}% SoC — verify OEM charger & 5A eMarker USB-C cable", rate_w, pct)
+            format!("Slow {:.1}W input at {:.0}% SoC (inferred — verify OEM charger & 5A eMarker cable)", rate_w, pct)
         } else {
-            format!("Charger delivery healthy ({:.1}W @ {:.2}V, {:.0}% SoC{})", rate_w, bat.voltage_v.unwrap_or(0.0), pct, if has_dgpu { ", dGPU" } else { "" })
+            format!("Delivered wattage nominal ({:.1}W @ {:.2}V, {:.0}% SoC{}) — inferred from rate, not PDO/eMarker measured", rate_w, bat.voltage_v.unwrap_or(0.0), pct, if has_dgpu { ", dGPU" } else { "" })
         },
         details: "Inspect brick serial/weight & hologram; OS battery telemetry cannot directly read eMarker chip EEPROM without a hardware PD analyzer".into(),
         metrics: vec![
@@ -4144,11 +4149,11 @@ fn test_stolen_lock_audit() -> AutoHardwareTestResult {
             } else if !bl.is_empty() {
                 format!("Clean ownership · Note BitLocker active ({}) — require clean reset before buying", bl)
             } else {
-                "Clean ownership: No MDM/Autopilot join, no active Computrace service".into()
+                "No local MDM/Autopilot/Computrace record found (inferred — no universal laptop blacklist exists)".into()
             },
             details: format!("MDM: {} · BitLocker: {} · Absolute: {}", if ds.is_empty() { "Unjoined" } else { ds }, if bl.is_empty() { "Off" } else { bl }, if abs.is_empty() { "None" } else { abs }),
             metrics: vec![
-                format!("MDM/Domain: {}", if mdm_locked { "LOCKED" } else { "Clean" }),
+                format!("MDM/Domain: {}", if mdm_locked { "LOCKED" } else { "No local record" }),
                 format!("Computrace Svc: {}", if abs.is_empty() { "None" } else { abs }),
             ],
             duration_ms: start.elapsed().as_millis() as u64,
@@ -4156,13 +4161,21 @@ fn test_stolen_lock_audit() -> AutoHardwareTestResult {
     }
     #[cfg(not(target_os = "windows"))]
     {
+        let out = run_sh("profiles status -type enrollment 2>/dev/null || cat /sys/class/dmi/id/product_serial 2>/dev/null").unwrap_or_default();
+        let locked = out.to_lowercase().contains("mdm enrollment: yes");
         AutoHardwareTestResult {
             id: "stolen_lock_audit".into(),
             name: "Stolen / Corporate Lock & Autopilot Audit".into(),
             category: "OS, Security & Software".into(),
-            status: "pass".into(),
-            summary: "Verify MDM/Activation Lock cleanly via OS Settings -> Profiles".into(),
-            details: "macOS MDM check: `profiles status -type enrollment`; Linux: check BIOS supervisor lock".into(),
+            status: if locked { "fail" } else if out.trim().is_empty() { "na" } else { "pass" }.into(),
+            summary: if locked {
+                "MDM enrollment active — verify seller unenrollment before buying!".into()
+            } else if out.trim().is_empty() {
+                "No OS enrollment API exposed — verify BIOS Supervisor lock & OS Profiles manually".into()
+            } else {
+                "No local MDM enrollment found (verify BIOS Supervisor lock manually)".into()
+            },
+            details: out.lines().take(3).collect::<Vec<_>>().join(" | "),
             metrics: vec![],
             duration_ms: start.elapsed().as_millis() as u64,
         }
@@ -4218,20 +4231,73 @@ fn test_oem_driver_bios_audit() -> AutoHardwareTestResult {
     }
     #[cfg(not(target_os = "windows"))]
     {
+        let out = run_sh("cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_serial 2>/dev/null; system_profiler SPHardwareDataType 2>/dev/null | grep -E 'Serial Number|Model Name'").unwrap_or_default();
+        let low = out.to_lowercase();
+        let placeholder = out.trim().is_empty() || low.contains("to be filled") || low.contains("default string");
         AutoHardwareTestResult {
             id: "oem_driver_bios_audit".into(),
             name: "OEM Driver, Board-Swap & Serial Audit".into(),
             category: "Motherboard & Firmware".into(),
-            status: "pass".into(),
-            summary: "SMBIOS & kernel modules nominal".into(),
-            details: "".into(),
+            status: if out.trim().is_empty() { "na" } else if placeholder { "warning" } else { "pass" }.into(),
+            summary: if out.trim().is_empty() {
+                "SMBIOS serial not readable without elevation".into()
+            } else if placeholder {
+                "SMBIOS serial placeholder found — verify board history".into()
+            } else {
+                out.lines().take(2).collect::<Vec<_>>().join(" · ")
+            },
+            details: out,
             metrics: vec![],
             duration_ms: start.elapsed().as_millis() as u64,
         }
     }
 }
 
+pub fn evaluate_ssd_advertised_match(
+    actual_bus: &str,
+    actual_gb: f64,
+    adv_bus: Option<&str>,
+    adv_gb: Option<u64>,
+) -> Option<String> {
+    if let Some(expected_bus) = adv_bus {
+        let eb = expected_bus.to_lowercase();
+        let ab = actual_bus.to_lowercase();
+        if eb.contains("nvme") && ab.contains("sata") {
+            return Some(format!("Bus mismatch: seller promised {}, actual primary bus is {}", expected_bus, actual_bus));
+        }
+        if eb.contains("sata") && ab.contains("hdd") {
+            return Some(format!("Media mismatch: seller promised {}, actual media is {}", expected_bus, actual_bus));
+        }
+    }
+    if let Some(expected_gb) = adv_gb {
+        if expected_gb > 0 && actual_gb > 0.0 && actual_gb < (expected_gb as f64) * 0.85 {
+            return Some(format!(
+                "Capacity mismatch: seller promised {} GB, actual drive reports {:.1} GB",
+                expected_gb, actual_gb
+            ));
+        }
+    }
+    None
+}
+
+pub fn run_counterfeit_ssd_audit(
+    advertised_bus: Option<String>,
+    advertised_gb: Option<u64>,
+) -> Result<AutoHardwareTestResult, String> {
+    Ok(test_counterfeit_ssd_check_with_adv(
+        advertised_bus.as_deref(),
+        advertised_gb,
+    ))
+}
+
 fn test_counterfeit_ssd_check() -> AutoHardwareTestResult {
+    test_counterfeit_ssd_check_with_adv(None, None)
+}
+
+fn test_counterfeit_ssd_check_with_adv(
+    advertised_bus: Option<&str>,
+    advertised_gb: Option<u64>,
+) -> AutoHardwareTestResult {
     let start = Instant::now();
     #[cfg(target_os = "windows")]
     let disks_out = run_ps(
@@ -4283,11 +4349,20 @@ fn test_counterfeit_ssd_check() -> AutoHardwareTestResult {
     .is_ok();
     let _ = fs::remove_file(&probe_path);
 
+    let primary = rows.first().copied().unwrap_or("No physical disk string exposed");
+    let parts: Vec<&str> = primary.split('|').collect();
+    let actual_bus = parts.get(1).copied().unwrap_or("");
+    let actual_gb = parts
+        .get(3)
+        .and_then(|s| s.trim_end_matches("GB").trim().parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let adv_mismatch = evaluate_ssd_advertised_match(actual_bus, actual_gb, advertised_bus, advertised_gb);
+
     let suspicious_generic = rows.iter().any(|r| {
         let low = r.to_lowercase();
         low.contains("usb") || low.starts_with('|') || low.contains("fake")
     });
-    let status = if alias_errors > 0 {
+    let status = if alias_errors > 0 || adv_mismatch.is_some() {
         "fail"
     } else if !probe_ok || rows.is_empty() || suspicious_generic {
         "warning"
@@ -4295,7 +4370,6 @@ fn test_counterfeit_ssd_check() -> AutoHardwareTestResult {
         "pass"
     };
 
-    let primary = rows.first().copied().unwrap_or("No physical disk string exposed");
     AutoHardwareTestResult {
         id: "counterfeit_ssd_check".into(),
         name: "Counterfeit SSD, Bus & Capacity Check".into(),
@@ -4303,10 +4377,12 @@ fn test_counterfeit_ssd_check() -> AutoHardwareTestResult {
         status: status.into(),
         summary: if alias_errors > 0 {
             format!("BLOCK ALIASING FAILURE ({} errors) — possible counterfeit/looping flash!", alias_errors)
+        } else if let Some(msg) = adv_mismatch {
+            format!("{} ({})", msg, primary)
         } else {
             format!("{} · Aliasing Probe: 0 Errors (8×64KB tagged)", primary)
         },
-        details: "Verifies reported BusType (NVMe/SATA), real GiB capacity & 4MB block-aliasing integrity. Note: proving full multi-TB free space requires a full-disk H2testw/F3 write".into(),
+        details: "Verifies reported BusType (NVMe/SATA), real GiB capacity & 4MB %TEMP% aliasing probe. Proving multi-TB free space requires a full-disk H2testw/F3 write".into(),
         metrics: vec![
             format!("Drives: {}", rows.len()),
             format!("Alias Errors: {}", alias_errors),
@@ -4370,6 +4446,328 @@ fn test_fresh_install_audit() -> AutoHardwareTestResult {
             summary: format!("Local user accounts ({}): {}", users.len(), if out.is_empty() { "Current user" } else { out.trim_end_matches(',') }),
             details: "Verify no previous owner accounts remain before personal use".into(),
             metrics: vec![format!("User Profiles: {}", users.len())],
+            duration_ms: start.elapsed().as_millis() as u64,
+        }
+    }
+}
+
+pub fn classify_ownership_lock(
+    mdm_or_intune: bool,
+    bitlocker_on: bool,
+    has_computrace: bool,
+) -> (&'static str, &'static str) {
+    if mdm_or_intune {
+        ("fail", "LOCKED — MDM / Intune / Domain enrolled")
+    } else if has_computrace || bitlocker_on {
+        ("warning", "VERIFY — BitLocker active or Computrace stub present")
+    } else {
+        ("pass", "No local MDM/Intune/Computrace record found")
+    }
+}
+
+pub fn evaluate_wifi_deep_status(
+    gen: &str,
+    auth: &str,
+    signal_pct: Option<u32>,
+) -> (&'static str, &'static str) {
+    if let Some(sig) = signal_pct {
+        if sig < 45 {
+            return ("warning", "Weak Wi-Fi signal (<45% near router may indicate detached antenna)");
+        }
+    }
+    if gen.contains("Wi-Fi 7") && auth.contains("WPA2") {
+        return ("warning", "WPA2 blocks 6 GHz / Wi-Fi 7 MLO (switch router to WPA3)");
+    }
+    if gen.contains("802.11n") || gen.contains("Wi-Fi 4") {
+        return ("warning", "Legacy Wi-Fi 4 (802.11n) — check card or driver");
+    }
+    ("pass", "Wi-Fi PHY & signal strength nominal")
+}
+
+pub fn classify_boot_perf(boot_ms: Option<u64>, post_ms: Option<u64>) -> (&'static str, &'static str) {
+    if post_ms.unwrap_or(0) > 20_000 || boot_ms.unwrap_or(0) > 60_000 {
+        ("warning", "Slow POST (>20s) or slow OS boot (>60s) — inspect BIOS/USB enumeration or SSD")
+    } else if boot_ms.is_none() && post_ms.is_none() {
+        ("na", "Boot timing diagnostics log not exposed")
+    } else {
+        ("pass", "POST & OS boot latency nominal")
+    }
+}
+
+pub fn classify_ethernet_link_mbps(link_mbps: Option<u64>, adapter_up: bool) -> (&'static str, &'static str) {
+    if !adapter_up {
+        return ("na", "No active wired Ethernet link plugged in");
+    }
+    match link_mbps {
+        Some(100) | Some(10) => ("warning", "Ethernet negotiated 100 Mbps (missing Gigabit wire pair pins 4-5/7-8 or bad cable)"),
+        Some(s) if s >= 1000 => ("pass", "Gigabit+ wired Ethernet link negotiated"),
+        _ => ("pass", "Wired Ethernet adapter active"),
+    }
+}
+
+fn test_deep_ownership_lock() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        let out = run_ps(
+            "$ds = (dsregcmd /status 2>$null | Select-String 'AzureAdJoined|EnterpriseJoined|DomainJoined|TenantName' | ForEach-Object { $_.Line.Trim() }) -join '; '; $intune = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Enrollments\\*' -ErrorAction SilentlyContinue | Where-Object { $_.UPN } | ForEach-Object { $_.UPN }) -join ', '; $bl = (Get-BitLockerVolume -ErrorAction SilentlyContinue | Where-Object { $_.ProtectionStatus -eq 'On' } | ForEach-Object { \"$($_.MountPoint):$($_.KeyProtector.KeyProtectorType)\" }) -join ', '; $abs = (Get-Service -Name 'rpcnet*','Absolute*' -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Running' }).Name -join ', '; \"$ds||$intune||$bl||$abs\"",
+        )
+        .unwrap_or_default();
+        let parts: Vec<&str> = out.split("||").collect();
+        let ds = parts.first().copied().unwrap_or("").trim();
+        let intune = parts.get(1).copied().unwrap_or("").trim();
+        let bl = parts.get(2).copied().unwrap_or("").trim();
+        let abs = parts.get(3).copied().unwrap_or("").trim();
+        let low = ds.to_lowercase();
+        let mdm = low.contains("azureadjoined : yes")
+            || low.contains("enterprisejoined : yes")
+            || low.contains("domainjoined : yes")
+            || !intune.is_empty();
+        let (st, label) = classify_ownership_lock(mdm, !bl.is_empty(), !abs.is_empty());
+
+        return AutoHardwareTestResult {
+            id: "deep_ownership_lock".into(),
+            name: "Deep Ownership, Intune & Recovery-Key Audit".into(),
+            category: "OS, Security & Software".into(),
+            status: st.into(),
+            summary: format!("{} (confirm BIOS Supervisor password manually; no universal blacklist exists)", label),
+            details: format!("Intune: {} · BitLocker Protectors: {} · Computrace Svc: {}", if intune.is_empty() { "None" } else { intune }, if bl.is_empty() { "Off" } else { bl }, if abs.is_empty() { "None" } else { abs }),
+            metrics: vec![
+                format!("Intune/MDM: {}", if mdm { "ENROLLED" } else { "None found" }),
+                format!("BitLocker: {}", if bl.is_empty() { "Off" } else { "On" }),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        AutoHardwareTestResult {
+            id: "deep_ownership_lock".into(),
+            name: "Deep Ownership, Intune & Recovery-Key Audit".into(),
+            category: "OS, Security & Software".into(),
+            status: "na".into(),
+            summary: "Verify OS MDM Profiles & BIOS/Activation Lock manually".into(),
+            details: "Windows Intune/BitLocker audit runs natively on Windows".into(),
+            metrics: vec![],
+            duration_ms: start.elapsed().as_millis() as u64,
+        }
+    }
+}
+
+fn test_wifi_bt_deep_audit() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        let out = run_ps(
+            "$w = (netsh wlan show interfaces 2>$null | Select-String 'Radio type|Authentication|Band|Channel|Signal|Receive rate|Transmit rate' | ForEach-Object { $_.Line.Trim() }) -join ' | '; $b = [System.Environment]::OSVersion.Version.Build; $bt = (Get-PnpDevice -PresentOnly -Class Bluetooth -ErrorAction SilentlyContinue | Select-Object -First 4 -ExpandProperty FriendlyName) -join ', '; \"$w||$b||$bt\"",
+        )
+        .unwrap_or_default();
+        let parts: Vec<&str> = out.split("||").collect();
+        let wlan = parts.first().copied().unwrap_or("");
+        let build = parts.get(1).and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0);
+        let bt = parts.get(2).copied().unwrap_or("").trim();
+        let low = wlan.to_lowercase();
+        let gen = if low.contains("802.11be") {
+            "Wi-Fi 7"
+        } else if low.contains("802.11ax") {
+            "Wi-Fi 6/6E"
+        } else if low.contains("802.11ac") {
+            "Wi-Fi 5"
+        } else if low.contains("802.11n") {
+            "802.11n"
+        } else {
+            "WLAN"
+        };
+        let sig_pct = wlan
+            .split('|')
+            .find(|s| s.to_lowercase().contains("signal"))
+            .and_then(|s| s.split(':').nth(1))
+            .and_then(|v| v.trim().trim_end_matches('%').parse::<u32>().ok());
+        let auth = wlan
+            .split('|')
+            .find(|s| s.to_lowercase().contains("authentication"))
+            .and_then(|s| s.split(':').nth(1))
+            .map(|v| v.trim())
+            .unwrap_or("");
+        let (st, msg) = if wlan.trim().is_empty() {
+            ("na", "Wi-Fi disconnected (connect Wi-Fi to inspect PHY, signal & 24H2 320 MHz readiness)")
+        } else {
+            evaluate_wifi_deep_status(gen, auth, sig_pct)
+        };
+        let bt_count = bt.split(',').filter(|s| !s.trim().is_empty()).count();
+        return AutoHardwareTestResult {
+            id: "wifi_bt_deep_audit".into(),
+            name: "Wi-Fi Antenna, 24H2 6GHz & Bluetooth Stack Audit".into(),
+            category: "Network & Wireless".into(),
+            status: st.into(),
+            summary: format!("{} · WinBuild {} ({}) · BT Nodes: {}", msg, build, if build >= 26100 { "24H2+ 320MHz OK" } else { "<24H2 160MHz cap" }, bt_count),
+            details: format!("WLAN: {} · BT: {}", if wlan.is_empty() { "Disconnected" } else { wlan }, if bt.is_empty() { "None" } else { bt }),
+            metrics: vec![
+                format!("Signal: {}", sig_pct.map(|s| format!("{}%", s)).unwrap_or_else(|| "N/A".into())),
+                format!("OS Build: {}", build),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        AutoHardwareTestResult {
+            id: "wifi_bt_deep_audit".into(),
+            name: "Wi-Fi Antenna, 24H2 6GHz & Bluetooth Stack Audit".into(),
+            category: "Network & Wireless".into(),
+            status: "pass".into(),
+            summary: "Inspect Wi-Fi RSSI and Bluetooth profile via OS Settings".into(),
+            details: "".into(),
+            metrics: vec![],
+            duration_ms: start.elapsed().as_millis() as u64,
+        }
+    }
+}
+
+fn test_upgradability_serviceability() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        let out = run_ps(
+            "$arr = Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction SilentlyContinue | Select-Object -First 1; $mems = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue); $sodimm = ($mems | Where-Object { $_.FormFactor -eq 12 }).Count; $disks = (Get-PhysicalDisk -ErrorAction SilentlyContinue | Measure-Object).Count; $wifi = (Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceDescription -match 'Wi-Fi|Wireless|AX|BE|AC' } | Select-Object -First 1).InterfaceDescription; \"$($arr.MemoryDevices)|$($mems.Count)|$sodimm|$disks|$wifi\"",
+        )
+        .unwrap_or_default();
+        let parts: Vec<&str> = out.trim().split('|').collect();
+        let total_slots = parts.first().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+        let used_sticks = parts.get(1).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+        let sodimm_cnt = parts.get(2).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+        let free_slots = total_slots.saturating_sub(used_sticks);
+        let wifi = parts.get(4).copied().unwrap_or("Unknown");
+        let likely_soldered = sodimm_cnt == 0 && used_sticks > 0;
+        let status = if likely_soldered && free_slots == 0 { "warning" } else { "pass" };
+
+        return AutoHardwareTestResult {
+            id: "upgradability_serviceability".into(),
+            name: "Upgradability & Serviceability Slot Audit".into(),
+            category: "Memory (RAM)".into(),
+            status: status.into(),
+            summary: format!(
+                "RAM Slots: {}/{} used ({} free · {}) · Disk Bays Active: {} · Wi-Fi: {}",
+                used_sticks, total_slots, free_slots,
+                if likely_soldered { "Soldered/LPDDR" } else { "SODIMM Socketed" },
+                parts.get(3).copied().unwrap_or("?"),
+                if wifi.is_empty() { "N/A" } else { wifi }
+            ),
+            details: "Verify whether RAM is soldered vs socketed before paying extra for base 8GB models".into(),
+            metrics: vec![
+                format!("Free RAM Slots: {}", free_slots),
+                format!("Form: {}", if likely_soldered { "Soldered" } else { "SODIMM" }),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mem = System::new_all().total_memory() / (1024 * 1024 * 1024);
+        AutoHardwareTestResult {
+            id: "upgradability_serviceability".into(),
+            name: "Upgradability & Serviceability Slot Audit".into(),
+            category: "Memory (RAM)".into(),
+            status: "pass".into(),
+            summary: format!("System RAM: {} GB (verify socketed vs soldered against Model Baseline table)", mem),
+            details: "".into(),
+            metrics: vec![],
+            duration_ms: start.elapsed().as_millis() as u64,
+        }
+    }
+}
+
+fn test_boot_power_behavior() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        let out = run_ps(
+            "$post = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power' -ErrorAction SilentlyContinue).FwPOSTTime; $ev = Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Diagnostics-Performance/Operational'; Id=100} -MaxEvents 1 -ErrorAction SilentlyContinue; $boot = if ($ev -and $ev.Properties.Count -ge 2) { $ev.Properties[1].Value } else { $null }; \"$boot|$post\"",
+        )
+        .unwrap_or_default();
+        let parts: Vec<&str> = out.trim().split('|').collect();
+        let boot_ms = parts.first().and_then(|s| s.parse::<u64>().ok());
+        let post_ms = parts.get(1).and_then(|s| s.parse::<u64>().ok());
+        let (st, msg) = classify_boot_perf(boot_ms, post_ms);
+
+        return AutoHardwareTestResult {
+            id: "boot_power_behavior".into(),
+            name: "POST Delay & Cold Boot Behavior Audit".into(),
+            category: "Power & Battery".into(),
+            status: st.into(),
+            summary: format!(
+                "{} · BIOS POST: {} · Last OS Boot: {}",
+                msg,
+                post_ms.map(|p| format!("{:.1}s", p as f64 / 1000.0)).unwrap_or_else(|| "N/A".into()),
+                boot_ms.map(|b| format!("{:.1}s", b as f64 / 1000.0)).unwrap_or_else(|| "N/A".into()),
+            ),
+            details: "Event 100 BootDuration + FwPOSTTime (>20s POST suggests firmware/USB delay; >60s boot suggests failing SSD or bloatware)".into(),
+            metrics: vec![
+                format!("POST: {}", post_ms.map(|p| format!("{}ms", p)).unwrap_or_else(|| "N/A".into())),
+                format!("Boot: {}", boot_ms.map(|b| format!("{}ms", b)).unwrap_or_else(|| "N/A".into())),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        AutoHardwareTestResult {
+            id: "boot_power_behavior".into(),
+            name: "POST Delay & Cold Boot Behavior Audit".into(),
+            category: "Power & Battery".into(),
+            status: "na".into(),
+            summary: "Diagnostics-Performance log is Windows-only; check systemd-analyze on Linux".into(),
+            details: "".into(),
+            metrics: vec![],
+            duration_ms: start.elapsed().as_millis() as u64,
+        }
+    }
+}
+
+fn test_ethernet_secondary_io() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        let out = run_ps(
+            "$eth = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.MediaType -match '802\\.3' } | Select-Object -First 1; $spd = if ($eth -and $eth.Status -eq 'Up') { [math]::Round($eth.LinkSpeed / 1000000) } else { -1 }; $sec = (Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -match 'SD|Card Reader|Ambient Light|Accelerometer|IR Camera|Biometric|Hello' } | ForEach-Object { \"$($_.FriendlyName)($($_.Status))\" }) -join ', '; \"$($eth.InterfaceDescription)|$($eth.Status)|$spd|$sec\"",
+        )
+        .unwrap_or_default();
+        let parts: Vec<&str> = out.trim().split('|').collect();
+        let eth_desc = parts.first().copied().unwrap_or("");
+        let eth_up = parts.get(1).map(|s| s.eq_ignore_ascii_case("Up")).unwrap_or(false);
+        let spd_opt = parts.get(2).and_then(|s| s.parse::<i64>().ok()).filter(|&v| v > 0).map(|v| v as u64);
+        let sec = parts.get(3).copied().unwrap_or("");
+        let (eth_st, eth_msg) = classify_ethernet_link_mbps(spd_opt, eth_up);
+        let sec_err = sec.to_lowercase().contains("(error)") || sec.to_lowercase().contains("(degraded)");
+        let final_st = if sec_err { "warning" } else if eth_st == "na" && !sec.is_empty() { "pass" } else { eth_st };
+
+        return AutoHardwareTestResult {
+            id: "ethernet_secondary_io".into(),
+            name: "Ethernet Link Negotiation, SD & Sensors".into(),
+            category: "Input & External Ports".into(),
+            status: final_st.into(),
+            summary: format!(
+                "{} · Secondary I/O: {}",
+                eth_msg,
+                if sec.is_empty() { "None exposed" } else { sec }
+            ),
+            details: format!("Ethernet NIC: {} ({})", if eth_desc.is_empty() { "None" } else { eth_desc }, if eth_up { "Up" } else { "Unplugged" }),
+            metrics: vec![
+                format!("Eth Speed: {}", spd_opt.map(|s| format!("{} Mbps", s)).unwrap_or_else(|| "Unplugged".into())),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        AutoHardwareTestResult {
+            id: "ethernet_secondary_io".into(),
+            name: "Ethernet Link Negotiation, SD & Sensors".into(),
+            category: "Input & External Ports".into(),
+            status: "na".into(),
+            summary: "Inspect wired Ethernet link & SD card slot manually or via Guided Physical Check".into(),
+            details: "".into(),
+            metrics: vec![],
             duration_ms: start.elapsed().as_millis() as u64,
         }
     }
@@ -4440,6 +4838,11 @@ pub fn run_hardware_test(test_id: &str) -> Result<AutoHardwareTestResult, String
         "oem_driver_bios_audit" => Ok(test_oem_driver_bios_audit()),
         "counterfeit_ssd_check" => Ok(test_counterfeit_ssd_check()),
         "fresh_install_audit" => Ok(test_fresh_install_audit()),
+        "deep_ownership_lock" => Ok(test_deep_ownership_lock()),
+        "wifi_bt_deep_audit" => Ok(test_wifi_bt_deep_audit()),
+        "upgradability_serviceability" => Ok(test_upgradability_serviceability()),
+        "boot_power_behavior" => Ok(test_boot_power_behavior()),
+        "ethernet_secondary_io" => Ok(test_ethernet_secondary_io()),
         other => Err(format!("Unknown hardware test ID: {}", other)),
     }
 }
@@ -4479,27 +4882,58 @@ mod tests {
     }
 
     #[test]
-    fn all_63_test_ids_are_handled() {
-        assert_eq!(ALL_HARDWARE_TEST_IDS.len(), 63);
+    fn counterfeit_ssd_mismatch_flags_sata_vs_nvme() {
+        let mis = evaluate_ssd_advertised_match("SATA", 512.0, Some("NVMe"), Some(512));
+        assert!(mis.is_some());
+        assert!(mis.unwrap().contains("Bus mismatch"));
+        let cap = evaluate_ssd_advertised_match("NVMe", 256.0, Some("NVMe"), Some(1000));
+        assert!(cap.is_some());
+        assert!(cap.unwrap().contains("Capacity mismatch"));
+        assert!(evaluate_ssd_advertised_match("NVMe", 953.0, Some("NVMe"), Some(1000)).is_none());
+    }
+
+    #[test]
+    fn deep_ownership_verdict_classifies_locks() {
+        assert_eq!(classify_ownership_lock(true, false, false).0, "fail");
+        assert_eq!(classify_ownership_lock(false, true, false).0, "warning");
+        assert_eq!(classify_ownership_lock(false, false, true).0, "warning");
+        assert_eq!(classify_ownership_lock(false, false, false).0, "pass");
+    }
+
+    #[test]
+    fn wifi_deep_flags_wpa2_6ghz_and_weak_signal() {
+        assert_eq!(evaluate_wifi_deep_status("Wi-Fi 7", "WPA3-Personal", Some(32)).0, "warning");
+        assert_eq!(evaluate_wifi_deep_status("Wi-Fi 7", "WPA2-Personal", Some(85)).0, "warning");
+        assert_eq!(evaluate_wifi_deep_status("802.11n", "WPA2-Personal", Some(85)).0, "warning");
+        assert_eq!(evaluate_wifi_deep_status("Wi-Fi 6/6E", "WPA3-Personal", Some(82)).0, "pass");
+    }
+
+    #[test]
+    fn boot_duration_and_ethernet_thresholds_work() {
+        assert_eq!(classify_boot_perf(Some(75_000), Some(5_000)).0, "warning");
+        assert_eq!(classify_boot_perf(Some(12_000), Some(25_000)).0, "warning");
+        assert_eq!(classify_boot_perf(Some(14_000), Some(4_000)).0, "pass");
+        assert_eq!(classify_boot_perf(None, None).0, "na");
+        assert_eq!(classify_ethernet_link_mbps(Some(100), true).0, "warning");
+        assert_eq!(classify_ethernet_link_mbps(Some(1000), true).0, "pass");
+        assert_eq!(classify_ethernet_link_mbps(None, false).0, "na");
+    }
+
+    #[test]
+    fn all_68_test_ids_are_handled() {
+        assert_eq!(ALL_HARDWARE_TEST_IDS.len(), 68);
         let ram = run_hardware_test("ram").expect("ram probe");
         assert_eq!(ram.id, "ram");
         assert_eq!(ram.status, "pass");
         let simd = run_hardware_test("cpu_simd_fpu").expect("cpu_simd_fpu probe");
         assert_eq!(simd.id, "cpu_simd_fpu");
         assert_eq!(simd.status, "pass");
-        let fan = run_hardware_test("fan_rpm_ramp").expect("fan_rpm_ramp probe");
-        assert_eq!(fan.id, "fan_rpm_ramp");
-        let tbw = run_hardware_test("ssd_tbw_endurance").expect("ssd_tbw_endurance probe");
-        assert_eq!(tbw.id, "ssd_tbw_endurance");
-        let pd = run_hardware_test("usbc_pd_wattage").expect("usbc_pd_wattage probe");
-        assert_eq!(pd.id, "usbc_pd_wattage");
-        let wifi = run_hardware_test("wifi_capabilities").expect("wifi_capabilities probe");
-        assert_eq!(wifi.id, "wifi_capabilities");
-        let vdrop = test_battery_voltage_drop_secs(1);
-        assert_eq!(vdrop.id, "battery_voltage_drop");
-        let bios = run_hardware_test("bios_firmware_audit").expect("bios_firmware_audit probe");
-        assert_eq!(bios.id, "bios_firmware_audit");
         for id in [
+            "fan_rpm_ramp",
+            "ssd_tbw_endurance",
+            "usbc_pd_wattage",
+            "wifi_capabilities",
+            "bios_firmware_audit",
             "thunderbolt_tunneling",
             "charger_emarker_audit",
             "ssd_surface_media_deep",
@@ -4507,9 +4941,16 @@ mod tests {
             "oem_driver_bios_audit",
             "counterfeit_ssd_check",
             "fresh_install_audit",
+            "deep_ownership_lock",
+            "wifi_bt_deep_audit",
+            "upgradability_serviceability",
+            "boot_power_behavior",
+            "ethernet_secondary_io",
         ] {
             let res = run_hardware_test(id).expect(id);
             assert_eq!(res.id, id);
         }
+        let vdrop = test_battery_voltage_drop_secs(1);
+        assert_eq!(vdrop.id, "battery_voltage_drop");
     }
 }

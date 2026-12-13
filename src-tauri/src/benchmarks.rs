@@ -687,4 +687,22 @@ mod tests {
         assert!(json.get("RAM").is_some());
         assert!(json.get("SSD").is_some());
     }
+
+    #[test]
+    fn xorshift_payload_has_high_byte_diversity() {
+        let mut buf = vec![0u8; 4096];
+        let mut rng = 0xD1B5_4A32_D192_ED03u64;
+        for b in buf.chunks_exact_mut(8) {
+            rng ^= rng >> 12;
+            rng ^= rng << 25;
+            rng ^= rng >> 27;
+            b.copy_from_slice(&rng.wrapping_mul(0x2545_F491_4F6C_DD1D).to_le_bytes());
+        }
+        let mut seen = [false; 256];
+        for &byte in &buf {
+            seen[byte as usize] = true;
+        }
+        let unique = seen.iter().filter(|&&v| v).count();
+        assert!(unique > 240, "expected high entropy byte spread, got {}", unique);
+    }
 }
