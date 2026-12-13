@@ -58,7 +58,14 @@ fn history_file_path() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir);
     let dir = base.join("Probiq");
     let _ = fs::create_dir_all(&dir);
-    dir.join("probiq_benchmarks.json")
+    let target = dir.join("probiq_benchmarks.json");
+    if !target.exists() {
+        let legacy = base.join("VitalEngine").join("vitalengine_benchmarks.json");
+        if legacy.exists() {
+            let _ = fs::copy(&legacy, &target);
+        }
+    }
+    target
 }
 
 pub fn load_benchmark_history() -> Vec<BenchmarkResult> {
@@ -378,6 +385,177 @@ pub fn run_storage_benchmark() -> Result<BenchmarkResult, String> {
     Ok(result)
 }
 
+pub fn run_ssd_slc_cliff_test(size_gb: u32) -> Result<BenchmarkResult, String> {
+    let total_start = Instant::now();
+    let clamped_gb = size_gb.clamp(2, 8);
+    let chunk_mb = 128usize;
+    let chunk_bytes = chunk_mb * 1024 * 1024;
+    let total_chunks = (clamped_gb as usize) * 8; // 8 * 128 MB = 1 GB
+    let temp_path = std::env::temp_dir().join(format!(
+        "probiq_slc_cliff_{}.bin",
+        Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+
+    // Incompressible mixed pattern so SSD controllers cannot trivially zero-compress
+    let mut payload = vec![0u8; chunk_bytes];
+    let mut rng = 0x9E37_79B9_7F4A_7C15u64;
+    for b in payload.chunks_exact_mut(8) {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        b.copy_from_slice(&rng.to_le_bytes());
+    }
+
+    let mut chunk_speeds = Vec::with_capacity(total_chunks);
+    let write_res: Result<(), String> = (|| {
+        let mut f = File::create(&temp_path).map_err(|e| e.to_string())?;
+        for _ in 0..total_chunks {
+            let t0 = Instant::now();
+            f.write_all(&payload).map_err(|e| e.to_string())?;
+            f.sync_all().map_err(|e| e.to_string())?;
+            let mb_s = chunk_mb as f64 / t0.elapsed().as_secs_f64().max(0.001);
+            chunk_speeds.push(mb_s);
+        }
+        Ok(())
+    })();
+    let _ = fs::remove_file(&temp_path);
+    write_res?;
+
+    let burst_mbs = (chunk_speeds[0] + chunk_speeds.get(1).copied().unwrap_or(chunk_speeds[0]))
+        / if chunk_speeds.len() > 1 { 2.0 } else { 1.0 };
+    let half = chunk_speeds.len() / 2;
+    let sustained_mbs =
+        chunk_speeds[half..].iter().sum::<f64>() / (chunk_speeds.len() - half).max(1) as f64;
+
+    let mut cliff_gb = 0.0_f64;
+    for idx in 2..chunk_speeds.len() {
+        if chunk_speeds[idx] < burst_mbs * 0.5
+            && chunk_speeds[idx - 1] < burst_mbs * 0.55
+        {
+            cliff_gb = ((idx - 1) as f64) * 0.125;
+            break;
+        }
+    }
+
+    let ratio = (sustained_mbs / burst_mbs.max(1.0)).clamp(0.0, 1.0);
+    let score = ((sustained_mbs / 2500.0 * 75_000.0).min(100_000.0)).round() as u32;
+    let tier = if cliff_gb > 0.0 && ratio < 0.35 {
+        format!("SLC Cliff @ {:.1}GB (Workload Fit)", cliff_gb)
+    } else {
+        "Consistent Sustained".to_string()
+    };
+
+    let result = BenchmarkResult {
+        id: format!("ssd-slc-{}", Utc::now().timestamp_millis()),
+        category: "SSD-SLC".to_string(),
+        score: score.clamp(1000, 100_000),
+        grade: grade_from_score(score.clamp(1000, 100_000)),
+        tier,
+        duration_ms: total_start.elapsed().as_millis() as u64,
+        timestamp: Utc::now().to_rfc3339(),
+        metrics: vec![
+            BenchmarkMetric {
+                name: "Burst Write".to_string(),
+                value: (burst_mbs * 10.0).round() / 10.0,
+                unit: "MB/s".to_string(),
+            },
+            BenchmarkMetric {
+                name: "Post-Cliff Sustained".to_string(),
+                value: (sustained_mbs * 10.0).round() / 10.0,
+                unit: "MB/s".to_string(),
+            },
+            BenchmarkMetric {
+                name: "SLC Cliff Point".to_string(),
+                value: (cliff_gb * 100.0).round() / 100.0,
+                unit: if cliff_gb > 0.0 { "GB" } else { "GB (No Cliff)" }.to_string(),
+            },
+        ],
+    };
+    let _ = save_benchmark_run(result.clone());
+    Ok(result)
+}
+
+pub fn run_usb_port_speed_test(mount_path: String) -> Result<BenchmarkResult, String> {
+    let total_start = Instant::now();
+    let trimmed = mount_path.trim();
+    if trimmed.is_empty() {
+        return Err("Select a USB drive folder first.".to_string());
+    }
+    let root = PathBuf::from(trimmed);
+    if root.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return Err("Invalid path: '..' segments are not allowed.".to_string());
+    }
+    if !root.is_dir() {
+        return Err(format!("Selected drive path does not exist: {}", trimmed));
+    }
+
+    let size_mb = 64usize;
+    let size_bytes = size_mb * 1024 * 1024;
+    let temp_path = root.join(format!(
+        "probiq_usb_probe_{}.bin",
+        Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+    let payload: Vec<u8> = (0..size_bytes)
+        .map(|i| ((i.wrapping_mul(37) ^ (i >> 4)) & 0xFF) as u8)
+        .collect();
+
+    let res: Result<(f64, f64), String> = (|| {
+        let w0 = Instant::now();
+        {
+            let mut f = File::create(&temp_path).map_err(|e| e.to_string())?;
+            f.write_all(&payload).map_err(|e| e.to_string())?;
+            f.sync_all().map_err(|e| e.to_string())?;
+        }
+        let write_mbs = size_mb as f64 / w0.elapsed().as_secs_f64().max(0.001);
+
+        let r0 = Instant::now();
+        let mut read_buf = Vec::with_capacity(size_bytes);
+        {
+            let mut f = File::open(&temp_path).map_err(|e| e.to_string())?;
+            f.read_to_end(&mut read_buf).map_err(|e| e.to_string())?;
+        }
+        let read_mbs = size_mb as f64 / r0.elapsed().as_secs_f64().max(0.001);
+        Ok((write_mbs, read_mbs))
+    })();
+    let _ = fs::remove_file(&temp_path);
+    let (write_mbs, read_mbs) = res?;
+
+    let peak = write_mbs.max(read_mbs);
+    let tier = if peak >= 950.0 {
+        "USB4 / TB / Gen2x2 (20-40 Gbps)"
+    } else if peak >= 420.0 {
+        "USB 3.2 Gen2 (10 Gbps)"
+    } else if peak >= 60.0 {
+        "USB 3.0 / 3.2 Gen1 (5 Gbps)"
+    } else {
+        "USB 2.0 Speed (480 Mbps Cap)"
+    }
+    .to_string();
+
+    let score = ((peak / 1000.0 * 80_000.0).round() as u32).clamp(2000, 100_000);
+    Ok(BenchmarkResult {
+        id: format!("usb-{}", Utc::now().timestamp_millis()),
+        category: "USB".to_string(),
+        score,
+        grade: grade_from_score(score),
+        tier,
+        duration_ms: total_start.elapsed().as_millis() as u64,
+        timestamp: Utc::now().to_rfc3339(),
+        metrics: vec![
+            BenchmarkMetric {
+                name: "USB Sustained Read".to_string(),
+                value: (read_mbs * 10.0).round() / 10.0,
+                unit: "MB/s".to_string(),
+            },
+            BenchmarkMetric {
+                name: "USB Sustained Write".to_string(),
+                value: (write_mbs * 10.0).round() / 10.0,
+                unit: "MB/s".to_string(),
+            },
+        ],
+    })
+}
+
 pub fn start_cpu_stress(state: &StressState, duration_secs: u64) -> bool {
     if state
         .running
@@ -388,7 +566,26 @@ pub fn start_cpu_stress(state: &StressState, duration_secs: u64) -> bool {
     }
 
     let flag = state.running.clone();
+    let thermal_flag = state.running.clone();
     let clamped_secs = duration_secs.clamp(5, 300);
+
+    // Independent Rust thermal safety watchdog across CPU + GPU sensors (>= 95C hard stop)
+    std::thread::spawn(move || {
+        let end = Instant::now() + Duration::from_secs(clamped_secs);
+        while thermal_flag.load(Ordering::Relaxed) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(500));
+            let comps = sysinfo::Components::new_with_refreshed_list();
+            let peak = comps
+                .iter()
+                .filter_map(|c| c.temperature())
+                .filter(|&t| t > 5.0 && t < 125.0)
+                .fold(0.0_f32, f32::max);
+            if peak >= 95.0 {
+                thermal_flag.store(false, Ordering::SeqCst);
+                break;
+            }
+        }
+    });
 
     std::thread::spawn(move || {
         let end = Instant::now() + Duration::from_secs(clamped_secs);

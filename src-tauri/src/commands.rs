@@ -108,6 +108,20 @@ pub async fn run_storage_benchmark() -> Result<BenchmarkResult, String> {
 }
 
 #[tauri::command]
+pub async fn run_ssd_slc_cliff_test(size_gb: u32) -> Result<BenchmarkResult, String> {
+    tokio::task::spawn_blocking(move || benchmarks::run_ssd_slc_cliff_test(size_gb))
+        .await
+        .map_err(|e| format!("SSD SLC cliff test failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn run_usb_port_speed_test(mount_path: String) -> Result<BenchmarkResult, String> {
+    tokio::task::spawn_blocking(move || benchmarks::run_usb_port_speed_test(mount_path))
+        .await
+        .map_err(|e| format!("USB port speed test failed: {}", e))?
+}
+
+#[tauri::command]
 pub fn save_benchmark_run(run: BenchmarkResult) -> Result<Vec<BenchmarkResult>, String> {
     benchmarks::save_benchmark_run(run)
 }

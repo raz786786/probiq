@@ -14,7 +14,14 @@ fn ai_config_path() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir);
     let dir = base.join("Probiq");
     let _ = fs::create_dir_all(&dir);
-    dir.join("probiq_ai_settings.json")
+    let target = dir.join("probiq_ai_settings.json");
+    if !target.exists() {
+        let legacy = base.join("VitalEngine").join("vitalengine_ai_settings.json");
+        if legacy.exists() {
+            let _ = fs::copy(&legacy, &target);
+        }
+    }
+    target
 }
 
 pub fn get_ai_config() -> AiConfig {

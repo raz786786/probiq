@@ -32,6 +32,7 @@ import {
   loadBenchmarkHistory,
   runCpuBenchmark,
   runRamBenchmark,
+  runSsdSlcCliffTest,
   runStorageBenchmark,
   saveBenchmarkRun,
   startCpuStress,
@@ -57,7 +58,14 @@ function loadSavedBenchmarks(): {
   gpuInfo: GpuAdapterInfo | null;
 } {
   try {
-    const raw = localStorage.getItem(BENCHMARK_STORAGE_KEY);
+    let raw = localStorage.getItem(BENCHMARK_STORAGE_KEY);
+    if (!raw) {
+      const legacy = localStorage.getItem("vitalengine_last_benchmarks_v1");
+      if (legacy) {
+        raw = legacy;
+        localStorage.setItem(BENCHMARK_STORAGE_KEY, legacy);
+      }
+    }
     if (!raw) return { latest: {}, gpuInfo: null };
     const parsed = JSON.parse(raw) as {
       latest?: Record<string, BenchmarkResult>;
@@ -98,13 +106,17 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
   const [history, setHistory] = useState<BenchmarkResult[]>([]);
   const [refScores, setRefScores] = useState<Record<string, unknown>>({});
 
-  // Stress test state
+  // Stress & SLC cliff state
   const [stressActive, setStressActive] = useState(false);
   const [combinedPowerMode, setCombinedPowerMode] = useState(true);
   const [stressDuration, setStressDuration] = useState(20);
   const [stressPoints, setStressPoints] = useState<
     { time: string; cpu: number; temp: number | null; battery: number | null }[]
   >([]);
+  const [slcConsent, setSlcConsent] = useState(false);
+  const [slcSizeGb, setSlcSizeGb] = useState<2 | 4 | 8>(2);
+  const [slcRunning, setSlcRunning] = useState(false);
+  const [slcResult, setSlcResult] = useState<BenchmarkResult | null>(null);
 
   const refreshHistory = async () => {
     try {
@@ -197,6 +209,12 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
           await stopCpuStress();
           setStressActive(false);
           onToast(`Thermal safety auto-stop triggered at ${snap.max_temp_c.toFixed(1)}°C (>= 95°C limit).`);
+          return;
+        }
+        if (snap.ac_plugged === false && snap.battery_percent != null && snap.battery_percent <= 15) {
+          await stopCpuStress();
+          setStressActive(false);
+          onToast(`Battery safety floor reached (${snap.battery_percent.toFixed(0)}% unplugged <= 15%). Stress stopped.`);
           return;
         }
         if (!active) {
@@ -502,6 +520,78 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {subTab === "run" && (
+        <div className="card p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-base">
+                Opt-In Sustained NVMe SLC-Cache Cliff Test (2–8 GB)
+              </h2>
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Writes continuous incompressible chunks to expose QLC/DRAM-less cache drops (e.g., 3,000 MB/s burst → 160 MB/s sustained). Note: an SLC cliff reflects workload fit, not a dying drive.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {([2, 4, 8] as const).map((gb) => (
+                <button
+                  key={gb}
+                  disabled={slcRunning}
+                  className={slcSizeGb === gb ? "btn-primary" : "btn-secondary"}
+                  onClick={() => setSlcSizeGb(gb)}
+                >
+                  {gb} GB
+                </button>
+              ))}
+              <button
+                className="btn-primary"
+                disabled={!slcConsent || slcRunning || runningKey !== null}
+                onClick={async () => {
+                  setSlcRunning(true);
+                  try {
+                    const res = await runSsdSlcCliffTest(slcSizeGb);
+                    setSlcResult(res);
+                    await refreshHistory();
+                    onToast(`SLC Cliff Test (${slcSizeGb} GB) done: ${res.tier}`);
+                  } catch (e) {
+                    onToast(`SLC Cliff error: ${String(e)}`);
+                  } finally {
+                    setSlcRunning(false);
+                  }
+                }}
+              >
+                <HardDrive size={14} /> {slcRunning ? `Writing ${slcSizeGb} GB...` : `Run ${slcSizeGb} GB Cliff Test`}
+              </button>
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: "var(--text-secondary)" }}>
+            <input
+              type="checkbox"
+              checked={slcConsent}
+              onChange={(e) => setSlcConsent(e.target.checked)}
+            />
+            <span>
+              I understand this test temporarily writes <strong>{slcSizeGb} GB</strong> of data to my drive (consuming {slcSizeGb} GB of TBW) and requires at least {slcSizeGb + 2} GB free space.
+            </span>
+          </label>
+
+          {slcResult && (
+            <div className="pt-2 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: "var(--border)" }}>
+              <div className="text-xs font-semibold">
+                Result: <span style={{ color: "var(--accent)" }}>{slcResult.tier}</span> ({slcResult.duration_ms} ms)
+              </div>
+              <div className="flex flex-wrap gap-3 text-xs font-mono-num">
+                {slcResult.metrics.map((m) => (
+                  <span key={m.name}>
+                    {m.name}: <strong>{m.value} {m.unit}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

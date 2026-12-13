@@ -1,9 +1,9 @@
 # Product Overview
-**Name:** VitalEngine
-**Description:** A comprehensive, all-in-one Windows hardware diagnostic, benchmarking, and system maintenance desktop utility. It provides deep hardware scanning, 177+ one-click optimization utilities, network analysis, stress testing, and an integrated AI Chatbot for system log and crash dump analysis.
+**Name:** Probiq (*"Know what's inside"*)
+**Description:** A comprehensive, cross-platform (Windows, Linux, macOS) Rust + Tauri v2 hardware diagnostic, 56-test pre-purchase inspection lab, benchmarking, and system maintenance desktop suite with cost-ordered fix guides, PKR/USD repair price estimates, stress testing, and AI troubleshooting.
 
 # Brand & Aesthetic Vision
-**Current State:** The app uses a custom Python/PySide6 implementation of "Glassmorphism + Clean Card" UI. It has a functional Dark and Light mode using semantic tokens.
+**Current State:** Implemented with Rust (Tauri v2) + React 19 + TypeScript + Tailwind CSS v4 with persistent Dark and Light themes using semantic CSS tokens.
 **Target Vision:** We want to modernize this application to look like a premium, state-of-the-art system utility (comparable to Razer Cortex, NZXT CAM, or advanced macOS performance monitors). The UI must feel incredibly fast, responsive, and trustworthy.
 **Vibe:** Professional, Sleek, Futuristic, Technical but Accessible.
 

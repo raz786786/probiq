@@ -1,19 +1,31 @@
 import { useState } from "react";
 import { Download, ExternalLink, FileJson, FileSpreadsheet, FileText, X } from "lucide-react";
-import { getPlainEnglishGuide } from "../../data/plainEnglishGuides";
+import {
+  formatRepairCost,
+  getPlainEnglishGuide,
+  getRepairCostRange,
+  type RepairCurrency,
+} from "../../data/plainEnglishGuides";
 import { exportLaptopReport } from "../../services/backend";
 import type { LaptopReport } from "../../types/hardware";
 import StatusBadge from "../StatusBadge";
 
 interface ReportModalProps {
   report: LaptopReport;
+  currency?: RepairCurrency;
   onClose: () => void;
   onToast: (msg: string) => void;
 }
 
-export default function ReportModal({ report, onClose, onToast }: ReportModalProps) {
+export default function ReportModal({
+  report,
+  currency: initialCurrency = "USD",
+  onClose,
+  onToast,
+}: ReportModalProps) {
   const [exporting, setExporting] = useState(false);
   const [savedPath, setSavedPath] = useState<string | null>(null);
+  const [currency, setCurrency] = useState<RepairCurrency>(initialCurrency);
 
   const passed = report.tests.filter((t) => t.status === "pass").length;
   const warnings = report.tests.filter((t) => t.status === "warning").length;
@@ -22,9 +34,9 @@ export default function ReportModal({ report, onClose, onToast }: ReportModalPro
 
   const estRepair = report.tests
     .filter((t) => t.status === "fail")
-    .reduce(
+    .reduce<[number, number]>(
       (acc, t) => {
-        const c = getPlainEnglishGuide(t.id).repairCostUsd;
+        const c = getRepairCostRange(getPlainEnglishGuide(t.id), currency);
         if (c) {
           acc[0] += c[0];
           acc[1] += c[1];
@@ -161,18 +173,27 @@ export default function ReportModal({ report, onClose, onToast }: ReportModalPro
 
           {estRepair[1] > 0 && (
             <div
-              className="p-3 rounded-xl text-xs"
+              className="p-3 rounded-xl text-xs flex flex-wrap items-center justify-between gap-2"
               style={{
                 background: "rgba(220, 38, 38, 0.08)",
                 border: "1px solid rgba(220, 38, 38, 0.35)",
               }}
             >
-              <strong style={{ color: "var(--red)" }}>
-                Price Deduction Sheet (Est. Repair Budget): ${estRepair[0]}–${estRepair[1]} USD
-              </strong>{" "}
-              <span style={{ color: "var(--text-secondary)" }}>
-                (catalogue estimate across failed subsystems; varies by region/model)
-              </span>
+              <div>
+                <strong style={{ color: "var(--red)" }}>
+                  Price Deduction Sheet (Est. Repair Budget): {formatRepairCost(estRepair, currency)}
+                </strong>{" "}
+                <span style={{ color: "var(--text-secondary)" }}>
+                  (catalogue range; varies by model &amp; city)
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary py-0.5 px-2 text-[11px]"
+                onClick={() => setCurrency((c) => (c === "USD" ? "PKR" : "USD"))}
+              >
+                Switch to {currency === "USD" ? "PKR" : "USD"}
+              </button>
             </div>
           )}
 

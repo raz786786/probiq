@@ -39,7 +39,12 @@ import {
   runAutoWebGlProbe,
 } from "../services/autoMediaProbes";
 import { collectSystemIdentity, runHardwareTest } from "../services/backend";
-import { getPlainEnglishGuide } from "../data/plainEnglishGuides";
+import {
+  formatRepairCost,
+  getPlainEnglishGuide,
+  getRepairCostRange,
+  type RepairCurrency,
+} from "../data/plainEnglishGuides";
 import type {
   AutoHardwareTestResult,
   LaptopReport,
@@ -50,6 +55,7 @@ import type {
 import StatusBadge from "./StatusBadge";
 import AudioTest from "./tests/AudioTest";
 import DisplayTest from "./tests/DisplayTest";
+import FanNoiseTest from "./tests/FanNoiseTest";
 import HingeBatteryCheck from "./tests/HingeBatteryCheck";
 import KeyboardTest from "./tests/KeyboardTest";
 import MicrophoneTest from "./tests/MicrophoneTest";
@@ -208,6 +214,7 @@ const MANUAL_TESTS = [
   { id: "keyboard", name: "Physical Keycaps, NKRO & Chatter" },
   { id: "touchpad", name: "Trackpad Canvas, Clicks & Pinch" },
   { id: "hinge", name: "Hinge Play, Lid Flicker & Swelling STOP" },
+  { id: "fannoise", name: "Fan Bearing & Coil-Whine Acoustic Check" },
   { id: "audio", name: "Left/Right Speaker Balance" },
   { id: "microphone", name: "Mic Voice Playback" },
   { id: "webcam", name: "Camera Lens Clarity" },
@@ -275,6 +282,7 @@ const ICON_MAP: Record<string, typeof Cpu> = {
 
 const LAB_STORAGE_KEY = "probiq_last_hardware_lab_v1";
 const LAB_HISTORY_KEY = "probiq_lab_history_v1";
+const CURRENCY_KEY = "probiq_currency_v1";
 
 interface LabHistoryEntry {
   timestamp: string;
@@ -310,7 +318,14 @@ function loadSavedLab(): {
   identity: SystemIdentity | null;
 } {
   try {
-    const raw = localStorage.getItem(LAB_STORAGE_KEY);
+    let raw = localStorage.getItem(LAB_STORAGE_KEY);
+    if (!raw) {
+      const legacy = localStorage.getItem("vitalengine_last_hardware_lab_v1");
+      if (legacy) {
+        raw = legacy;
+        localStorage.setItem(LAB_STORAGE_KEY, legacy);
+      }
+    }
     if (!raw) {
       return {
         tests: INITIAL_AUTO_TESTS,
@@ -362,6 +377,13 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
   const [showReport, setShowReport] = useState(false);
   const [labHistory, setLabHistory] = useState<LabHistoryEntry[]>(() => loadLabHistory());
   const [showHistory, setShowHistory] = useState(false);
+  const [currency, setCurrency] = useState<RepairCurrency>(() => {
+    try {
+      return localStorage.getItem(CURRENCY_KEY) === "PKR" ? "PKR" : "USD";
+    } catch {
+      return "USD";
+    }
+  });
 
   const acousticCacheRef = useRef<Awaited<ReturnType<typeof runAutoAcousticLoopbackProbe>> | null>(null);
 
@@ -488,7 +510,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
       else if (st === "warning") wCount++;
       else if (st === "fail") {
         fCount++;
-        const cost = getPlainEnglishGuide(id).repairCostUsd;
+        const cost = getRepairCostRange(getPlainEnglishGuide(id), currency);
         if (cost) {
           dMin += cost[0];
           dMax += cost[1];
@@ -564,7 +586,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
     let dedMin = 0;
     let dedMax = 0;
     for (const item of failedItems) {
-      const cost = getPlainEnglishGuide(item.id).repairCostUsd;
+      const cost = getRepairCostRange(getPlainEnglishGuide(item.id), currency);
       if (cost) {
         dedMin += cost[0];
         dedMax += cost[1];
@@ -613,7 +635,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
       message: `${stats.passed} automated subsystem checks passed with 0 critical errors and 0 warnings.`,
       advice: [],
     };
-  }, [tests, stats]);
+  }, [tests, stats, currency]);
 
   const componentRollup = useMemo(() => {
     return COMPONENT_GROUPS.map((category) => {
@@ -708,6 +730,21 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              const next: RepairCurrency = currency === "USD" ? "PKR" : "USD";
+              setCurrency(next);
+              try {
+                localStorage.setItem(CURRENCY_KEY, next);
+              } catch {
+                // Ignore
+              }
+            }}
+          >
+            Currency: {currency}
+          </button>
           <button className="btn-secondary" disabled={runningAll} onClick={resetAll}>
             <RotateCcw size={13} /> Reset
           </button>
@@ -761,7 +798,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
             <span>
               {buyerVerdict.dedMax > 0 && (
                 <strong style={{ color: "var(--red)" }}>
-                  Estimated Price Deduction Sheet: ${buyerVerdict.dedMin}–${buyerVerdict.dedMax} USD ·{" "}
+                  Estimated Price Deduction ({currency}): {formatRepairCost([buyerVerdict.dedMin, buyerVerdict.dedMax], currency)} ·{" "}
                 </strong>
               )}
               Scope: A pass means no fault occurred during this inspection run; intermittent issues may require longer stress or MemTest86.
@@ -1080,11 +1117,14 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
                                       style={{ color: isFail ? "var(--red)" : "var(--yellow)" }}
                                     >
                                       <span>In Simple Terms: {guide.meaning}</span>
-                                      {guide.repairCostUsd && guide.repairCostUsd[1] > 0 && (
-                                        <span className="font-mono-num text-[11px]">
-                                          Est. Repair: ${guide.repairCostUsd[0]}–${guide.repairCostUsd[1]}
-                                        </span>
-                                      )}
+                                      {(() => {
+                                        const rng = getRepairCostRange(guide, currency);
+                                        return rng ? (
+                                          <span className="font-mono-num text-[11px]">
+                                            Est. Repair: {formatRepairCost(rng, currency)}
+                                          </span>
+                                        ) : null;
+                                      })()}
                                     </div>
                                     <div style={{ color: "var(--text-primary)" }}>
                                       <strong>What to do:</strong> {guide.action}
@@ -1266,6 +1306,27 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
               }}
             />
           )}
+          {manualId === "fannoise" && (
+            <FanNoiseTest
+              onComplete={(status, summary, details) => {
+                setManualResults((p) => ({
+                  ...p,
+                  manual_fannoise: {
+                    id: "manual_fannoise",
+                    name: "Fan Bearing & Coil-Whine Acoustic Check",
+                    category: "Thermals & Cooling",
+                    kind: "interactive",
+                    status,
+                    summary,
+                    details,
+                    notes: "",
+                    checked_at: new Date().toISOString(),
+                  },
+                }));
+                onToast(`Acoustic fan check recorded: ${status.toUpperCase()}`);
+              }}
+            />
+          )}
           {manualId === "audio" && (
             <AudioTest
               onComplete={(status, summary, details) => {
@@ -1356,6 +1417,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
       {showReport && (
         <ReportModal
           report={reportObj}
+          currency={currency}
           onClose={() => setShowReport(false)}
           onToast={onToast}
         />

@@ -31,6 +31,8 @@ pub fn run() {
             commands::run_cpu_benchmark,
             commands::run_ram_benchmark,
             commands::run_storage_benchmark,
+            commands::run_ssd_slc_cliff_test,
+            commands::run_usb_port_speed_test,
             commands::save_benchmark_run,
             commands::load_benchmark_history,
             commands::clear_benchmark_history,

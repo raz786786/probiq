@@ -1,8 +1,38 @@
+export type RepairCurrency = "USD" | "PKR";
+
 export interface PlainEnglishGuide {
   meaning: string;
   action: string;
   fixSteps?: string[];
   repairCostUsd?: [number, number];
+  repairCostPkr?: [number, number];
+}
+
+export function getRepairCostRange(
+  guide: PlainEnglishGuide,
+  currency: RepairCurrency
+): [number, number] | null {
+  if (currency === "PKR") {
+    if (guide.repairCostPkr && guide.repairCostPkr[1] > 0) return guide.repairCostPkr;
+    if (guide.repairCostUsd && guide.repairCostUsd[1] > 0) {
+      return [
+        Math.round((guide.repairCostUsd[0] * 280) / 500) * 500,
+        Math.round((guide.repairCostUsd[1] * 280) / 500) * 500,
+      ];
+    }
+    return null;
+  }
+  return guide.repairCostUsd && guide.repairCostUsd[1] > 0 ? guide.repairCostUsd : null;
+}
+
+export function formatRepairCost(
+  range: [number, number],
+  currency: RepairCurrency
+): string {
+  if (currency === "PKR") {
+    return `PKR ${range[0].toLocaleString()}–${range[1].toLocaleString()} (PK est.)`;
+  }
+  return `$${range[0]}–$${range[1]} (US est.)`;
 }
 
 /**
@@ -39,6 +69,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Run bootable MemTest86 (4+ passes)",
     ],
     repairCostUsd: [35, 95],
+    repairCostPkr: [7000, 18000],
   },
   ram_topology: {
     meaning:
@@ -81,6 +112,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Replace NVMe SSD ($50–$120)",
     ],
     repairCostUsd: [50, 120],
+    repairCostPkr: [10000, 22000],
   },
   nvme_pcie_bus: {
     meaning:
@@ -93,6 +125,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Replace SSD ($50–$120)",
     ],
     repairCostUsd: [50, 120],
+    repairCostPkr: [10000, 22000],
   },
   ntfs_fs_health: {
     meaning:
@@ -116,6 +149,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "If SUBSYS_00000000 or Code 43 remains, walk away ($300–$700 board/GPU repair)",
     ],
     repairCostUsd: [300, 700],
+    repairCostPkr: [30000, 55000],
   },
   gpu_vram_stress: {
     meaning:
@@ -127,6 +161,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "If TDR crashes persist, GPU/motherboard service runs $300–$700",
     ],
     repairCostUsd: [300, 700],
+    repairCostPkr: [30000, 55000],
   },
   battery: {
     meaning:
@@ -138,6 +173,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Negotiate OEM battery replacement ($60–$140)",
     ],
     repairCostUsd: [60, 140],
+    repairCostPkr: [12000, 25000],
   },
   battery_stability: {
     meaning:
@@ -151,6 +187,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
     action:
       "Plug in the original power adapter firmly and re-run this check to verify the charging port and power brick work.",
     repairCostUsd: [35, 90],
+    repairCostPkr: [5500, 14000],
   },
   plugged_load_drain: {
     meaning:
@@ -188,6 +225,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Replace grinding/dead fan assembly ($45–$110)",
     ],
     repairCostUsd: [30, 95],
+    repairCostPkr: [4500, 15000],
   },
   sensor_sanity: {
     meaning:
@@ -362,6 +400,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Replace faulty cooling fan ($45–$110)",
     ],
     repairCostUsd: [45, 110],
+    repairCostPkr: [4500, 14000],
   },
   ssd_tbw_endurance: {
     meaning:
@@ -373,38 +412,43 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Budget for a fresh branded NVMe SSD ($50–$120)",
     ],
     repairCostUsd: [50, 120],
+    repairCostPkr: [10000, 22000],
   },
   usbc_pd_wattage: {
     meaning:
-      "The laptop is charging noticeably slower than expected (<12W) while below 80% battery.",
+      "The laptop is charging noticeably slower than expected (<12W) while below 80% battery under load.",
     action:
-      "Check that you are using the full-wattage OEM USB-C/barrel charger and a 100W eMarker USB-C cable (note: only an inline USB-C meter can prove cable ratings).",
+      "Compare against the laptop's OEM rated wattage (typically 45W–100W) and verify your USB-C cable has an eMarker chip using a hardware meter.",
     repairCostUsd: [30, 85],
+    repairCostPkr: [5500, 14000],
   },
   wifi_capabilities: {
     meaning:
-      "Wi-Fi negotiated an older slow standard (802.11n / Wi-Fi 4) instead of modern Wi-Fi 5/6/6E/7.",
+      "Wi-Fi negotiated an older slow standard (802.11n / Wi-Fi 4) or WPA2 prevented 6 GHz operation on a Wi-Fi 7 card.",
     action:
-      "Move closer to a 5 GHz / 6 GHz router or update wireless drivers. If hardware is capped at 802.11n on a newer laptop, verify the Wi-Fi card wasn't swapped.",
+      "Switch router to WPA3 + 5/6 GHz or update wireless drivers. If hardware is capped at 802.11n on a newer laptop, verify the Wi-Fi card wasn't swapped.",
     repairCostUsd: [25, 50],
+    repairCostPkr: [4000, 9000],
   },
   battery_voltage_drop: {
     meaning:
-      "Battery voltage dropped sharply or percentage jumped unexpectedly under a brief load — classic aging cell sag or uncalibrated fuel gauge.",
+      "Battery voltage dropped sharply or percentage jumped unexpectedly during the 10-second 1 Hz load test — aging cell sag or uncalibrated fuel gauge.",
     action:
       "Note: calibration resets the fuel gauge only and cannot restore worn capacity. Never continue stress-testing if the battery pack looks swollen.",
     fixSteps: [
       "Run OEM battery calibration cycle (if not swollen)",
-      "Replace worn battery pack ($60–$140)",
+      "Replace worn battery pack ($60–$140 / PKR 12k–25k)",
     ],
     repairCostUsd: [60, 140],
+    repairCostPkr: [12000, 25000],
   },
   bios_firmware_audit: {
     meaning:
-      "Active Computrace/Absolute anti-theft tracking was detected, or the BIOS firmware is 4+ years out of date.",
+      "An Absolute/rpcnet service was detected or the BIOS firmware is 7+ years out of date.",
     action:
-      "If Computrace/Absolute is active on a used laptop, confirm legal ownership transfer from the seller before paying. Never flash BIOS unless plugged into reliable AC power.",
+      "Verify Computrace/Absolute & BIOS Supervisor status directly inside BIOS Security (a running service alone isn't proof of active lock). Never flash BIOS unless plugged into reliable AC power.",
     repairCostUsd: [0, 0],
+    repairCostPkr: [0, 0],
   },
 };
 

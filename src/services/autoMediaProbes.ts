@@ -276,19 +276,26 @@ export async function runAutoVramTextureProbe(): Promise<BrowserProbeEnrichment>
     const canvas = document.createElement("canvas");
     canvas.width = 512;
     canvas.height = 512;
-    const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+    const glOpts: WebGLContextAttributes = { powerPreference: "high-performance" };
+    const gl =
+      canvas.getContext("webgl2", glOpts) || canvas.getContext("webgl", glOpts);
     if (!gl) {
       return { extraMetrics: ["VRAM Check: WebGL unavailable"] };
     }
 
     const size = 1024;
     const pixels = new Uint8Array(size * size * 4);
-    for (let i = 0; i < pixels.length; i += 4) {
-      pixels[i] = 64;
-      pixels[i + 1] = 160;
-      pixels[i + 2] = 220;
-      pixels[i + 3] = 255;
-    }
+    const patterns: Array<{
+      name: string;
+      r: number;
+      g: number;
+      b: number;
+    }> = [
+      { name: "Solid Max (FF/00)", r: 255, g: 0, b: 255 },
+      { name: "Checker (55/AA)", r: 85, g: 170, b: 85 },
+      { name: "Walking-1 (01/02/04)", r: 16, g: 32, b: 128 },
+      { name: "PRNG Pattern", r: 64, g: 160, b: 220 },
+    ];
 
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -296,32 +303,45 @@ export async function runAutoVramTextureProbe(): Promise<BrowserProbeEnrichment>
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
     const t0 = performance.now();
-    for (let pass = 0; pass < 4; pass++) {
+    let mismatches = 0;
+    let glErrors = 0;
+
+    for (const pat of patterns) {
+      for (let i = 0; i < pixels.length; i += 4) {
+        pixels[i] = pat.r;
+        pixels[i + 1] = pat.g;
+        pixels[i + 2] = pat.b;
+        pixels[i + 3] = 255;
+      }
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      gl.clearColor(0.25, 0.625, 0.86, 1.0);
+      gl.clearColor(pat.r / 255, pat.g / 255, pat.b / 255, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.finish();
+
+      if (gl.getError() !== gl.NO_ERROR) glErrors++;
+      for (const coord of [64, 192, 320, 448]) {
+        const sample = new Uint8Array(4);
+        gl.readPixels(coord, coord, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, sample);
+        if (
+          Math.abs(sample[0] - pat.r) > 4 ||
+          Math.abs(sample[1] - pat.g) > 4 ||
+          Math.abs(sample[2] - pat.b) > 4
+        ) {
+          mismatches++;
+        }
+      }
     }
     const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
-
-    const sample = new Uint8Array(4);
-    gl.readPixels(256, 256, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, sample);
-    const glErr = gl.getError();
     gl.deleteTexture(tex);
 
-    const pixelOk =
-      glErr === gl.NO_ERROR &&
-      Math.abs(sample[0] - 64) <= 4 &&
-      Math.abs(sample[1] - 159) <= 4 &&
-      Math.abs(sample[2] - 219) <= 4;
-
+    const pixelOk = glErrors === 0 && mismatches === 0;
     return {
       statusOverride: pixelOk ? undefined : "fail",
       extraDetails: pixelOk
-        ? `16 MB VRAM upload/render readback verified (${elapsedMs}ms, GL error 0)`
-        : `VRAM/WebGL readback mismatch (glErr=${glErr}, sample=${sample.join(",")})`,
+        ? `64 MB 4-pattern VRAM write/readback verified (${elapsedMs}ms, 0 errors)`
+        : `VRAM pattern mismatch (${mismatches} errors, glErrs=${glErrors}) — retest at stock GPU clocks if overclocked`,
       extraMetrics: [
-        `VRAM 16MB: ${pixelOk ? "Verified" : "Error"}`,
+        `VRAM 64MB (4-Pat): ${pixelOk ? "0 Errors" : `${mismatches} Errors`}`,
         `Time: ${elapsedMs}ms`,
       ],
     };

@@ -12,6 +12,7 @@ const PATTERNS = [
   { name: "Pure Blue", bg: "#0000ff", desc: "Inspect for dead blue subpixels" },
   { name: "Pure White", bg: "#ffffff", desc: "Inspect for dark dust spots, tint, or yellowing" },
   { name: "Pure Black", bg: "#000000", desc: "Inspect for bright stuck pixels & IPS backlight bleed" },
+  { name: "5% Dark Gray (OLED)", bg: "#0d0d0d", desc: "Critical OLED test: reveals near-black burn-in & faint uniformity banding" },
   { name: "25% Gray", bg: "#404040", desc: "OLED burn-in, vertical banding & near-black uniformity" },
   { name: "50% Gray", bg: "#808080", desc: "Inspect panel uniformity, pressure mura & retention" },
   { name: "75% Gray", bg: "#bfbfbf", desc: "Check bright panel bruising & taskbar ghosting" },
@@ -23,9 +24,22 @@ const PATTERNS = [
   },
 ];
 
+const UNIFORMITY_ZONES = [
+  "Top-Left",
+  "Top-Center",
+  "Top-Right",
+  "Mid-Left",
+  "Center",
+  "Mid-Right",
+  "Bot-Left",
+  "Bot-Center",
+  "Bot-Right",
+];
+
 export default function DisplayTest({ onComplete }: DisplayTestProps) {
   const [patternIdx, setPatternIdx] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [flaggedZones, setFlaggedZones] = useState<string[]>([]);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const infoText = `${window.screen.width}×${window.screen.height} · DPR ${window.devicePixelRatio.toFixed(2)} · ${window.screen.colorDepth}-bit`;
@@ -140,12 +154,48 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
         ))}
       </div>
 
+      <div className="space-y-1.5">
+        <div className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+          3×3 Panel Uniformity / Backlight Bleed / Mura Map (tap any affected zone to log in report):
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 max-w-sm">
+          {UNIFORMITY_ZONES.map((z) => {
+            const active = flaggedZones.includes(z);
+            return (
+              <button
+                key={z}
+                type="button"
+                onClick={() =>
+                  setFlaggedZones((prev) =>
+                    prev.includes(z) ? prev.filter((x) => x !== z) : [...prev, z]
+                  )
+                }
+                className="py-1.5 px-2 rounded text-[11px] font-medium transition-colors"
+                style={{
+                  background: active ? "rgba(220, 38, 38, 0.16)" : "var(--bg-primary)",
+                  border: `1px solid ${active ? "var(--red)" : "var(--border)"}`,
+                  color: active ? "var(--red)" : "var(--text-secondary)",
+                }}
+              >
+                {z} {active ? "(!)" : ""}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
         <button
           className="btn-primary"
           style={{ background: "var(--green)" }}
           onClick={() =>
-            onComplete("pass", `Display verified (${infoText})`, "No dead pixels or uniform defects observed")
+            onComplete(
+              "pass",
+              `Display verified (${infoText})`,
+              flaggedZones.length > 0
+                ? `Flagged zones noted: ${flaggedZones.join(", ")}`
+                : "No dead pixels, OLED burn-in, or uniformity defects observed"
+            )
           }
         >
           <Check size={14} /> Mark Display Passed
@@ -154,7 +204,13 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
           className="btn-secondary"
           style={{ color: "var(--yellow)" }}
           onClick={() =>
-            onComplete("warning", `Minor display blemish (${infoText})`, "Slight backlight bleed or tint noted")
+            onComplete(
+              "warning",
+              `Minor display blemish (${infoText})`,
+              flaggedZones.length > 0
+                ? `Bleed / mura marked in: ${flaggedZones.join(", ")}`
+                : "Slight backlight bleed, IPS glow, or temporary retention noted"
+            )
           }
         >
           Minor Bleed / Warning
@@ -163,7 +219,13 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
           className="btn-secondary"
           style={{ color: "var(--red)" }}
           onClick={() =>
-            onComplete("fail", `Display defect detected (${infoText})`, "Dead/stuck pixels or severe panel issue")
+            onComplete(
+              "fail",
+              `Display defect detected (${infoText})`,
+              flaggedZones.length > 0
+                ? `Severe defect in zones: ${flaggedZones.join(", ")}`
+                : "Dead/stuck pixels, OLED burn-in, or severe panel defect"
+            )
           }
         >
           <X size={14} /> Mark Display Failed

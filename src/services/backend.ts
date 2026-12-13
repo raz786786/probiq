@@ -366,6 +366,45 @@ export async function runStorageBenchmark(): Promise<BenchmarkResult> {
   return invoke<BenchmarkResult>("run_storage_benchmark");
 }
 
+export async function runSsdSlcCliffTest(sizeGb: number): Promise<BenchmarkResult> {
+  if (!isTauriRuntime()) {
+    return {
+      id: `ssd-slc-${Date.now()}`,
+      category: "SSD-SLC",
+      score: 52000,
+      grade: "C",
+      tier: "SLC Cliff @ 1.2GB (Workload Fit)",
+      duration_ms: 3400,
+      timestamp: new Date().toISOString(),
+      metrics: [
+        { name: "Burst Write", value: 2950.0, unit: "MB/s" },
+        { name: "Post-Cliff Sustained", value: 185.0, unit: "MB/s" },
+        { name: "SLC Cliff Point", value: 1.2, unit: "GB" },
+      ],
+    };
+  }
+  return invoke<BenchmarkResult>("run_ssd_slc_cliff_test", { sizeGb });
+}
+
+export async function runUsbPortSpeedTest(mountPath: string): Promise<BenchmarkResult> {
+  if (!isTauriRuntime()) {
+    return {
+      id: `usb-${Date.now()}`,
+      category: "USB",
+      score: 48000,
+      grade: "C",
+      tier: "USB 3.0 / 3.2 Gen1 (5 Gbps)",
+      duration_ms: 950,
+      timestamp: new Date().toISOString(),
+      metrics: [
+        { name: "USB Sustained Read", value: 380.0, unit: "MB/s" },
+        { name: "USB Sustained Write", value: 220.0, unit: "MB/s" },
+      ],
+    };
+  }
+  return invoke<BenchmarkResult>("run_usb_port_speed_test", { mountPath });
+}
+
 export async function saveBenchmarkRun(run: BenchmarkResult): Promise<BenchmarkResult[]> {
   if (!isTauriRuntime()) return [run];
   return invoke<BenchmarkResult[]>("save_benchmark_run", { run });

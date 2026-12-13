@@ -1,4 +1,4 @@
-# VitalEngine v2.0 — Security Audit Report
+# Probiq v2.0 — Security Audit Report
 
 **Methodology:** Multi-phase security audit modeled on `cloudflare/security-audit-skill` (Reconnaissance & Trust Boundaries → Coverage-Led Hunting → Adversarial Candidate Validation → Structured Findings & Remediation → Independent Verification).
 
@@ -27,7 +27,7 @@
 ## 3. Hardening Notes (Defense-in-Depth)
 - **OS Subprocess Surface:** All OS queries in `hardware_tests.rs`, `diagnostics.rs`, and `utilities.rs` use hardcoded argument arrays with zero user input concatenation (`Command::new(...).args([...])`), preventing command injection.
 - **HTML Report XSS Mitigation:** `report.rs::render_html_report()` escapes `& < > " '` via `escape_html()` on all system identity fields, test summaries, details, and technician notes (verified by `html_report_escapes_and_summarizes`).
-- **API Key Storage (`needs_validation` for OS keyring upgrade):** `ai_config` currently persists keys in `%APPDATA%/VitalEngine/vitalengine_ai_settings.json` (or `$XDG_CONFIG_HOME`). Future hardening can move `api_key` into OS Keychain / Credential Manager.
+- **API Key Storage (`needs_validation` for OS keyring upgrade):** `ai_config` currently persists keys in `%APPDATA%/Probiq/probiq_ai_settings.json` (or `$XDG_CONFIG_HOME`, automatically migrating legacy `VitalEngine` settings on first load). Future hardening can move `api_key` into OS Keychain / Credential Manager.
 
 ---
 

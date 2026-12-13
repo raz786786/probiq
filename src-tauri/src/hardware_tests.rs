@@ -3371,37 +3371,145 @@ fn test_fan_rpm_ramp() -> AutoHardwareTestResult {
     }
 }
 
+fn query_smartctl_nvme_tbw() -> Option<(Option<u64>, Option<f64>, Option<u64>, Option<u64>, u64)> {
+    let mut cmd = Command::new("smartctl");
+    cmd.args(["--scan", "-j"]);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let scan = cmd.output().ok()?;
+    if !scan.status.success() {
+        return None;
+    }
+    let scan_json: serde_json::Value = serde_json::from_slice(&scan.stdout).ok()?;
+    let devs = scan_json.get("devices")?.as_array()?;
+    for d in devs {
+        let Some(name) = d.get("name").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let mut c2 = Command::new("smartctl");
+        c2.args(["-j", "-A", name]);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            c2.creation_flags(0x08000000);
+        }
+        let Ok(out) = c2.output() else { continue };
+        let Ok(j) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else {
+            continue;
+        };
+        if let Some(nvme) = j.get("nvme_smart_health_information_log") {
+            let pct_used = nvme.get("percentage_used").and_then(|v| v.as_u64());
+            let tbw = nvme
+                .get("data_units_written")
+                .and_then(|v| v.as_u64())
+                .map(|du| (du as f64 * 512_000.0) / 1_000_000_000_000.0);
+            let poh = nvme.get("power_on_hours").and_then(|v| v.as_u64());
+            let spare = nvme.get("available_spare").and_then(|v| v.as_u64());
+            let crit = nvme.get("critical_warning").and_then(|v| v.as_u64()).unwrap_or(0);
+            let med = nvme.get("media_errors").and_then(|v| v.as_u64()).unwrap_or(0);
+            return Some((pct_used, tbw, poh, spare, crit + med));
+        }
+    }
+    None
+}
+
 fn test_ssd_tbw_endurance() -> AutoHardwareTestResult {
     let start = Instant::now();
     let cycles = collect_battery_health().cycle_count;
 
+    if let Some((wear_opt, tbw_opt, poh_opt, spare_opt, errs)) = query_smartctl_nvme_tbw() {
+        let story_mismatch = matches!((cycles, poh_opt), (Some(c), Some(h)) if c >= 150 && h < 30);
+        let status = if errs > 0 {
+            "fail"
+        } else if wear_opt.unwrap_or(0) >= 85 || spare_opt.unwrap_or(100) <= 15 || story_mismatch {
+            "warning"
+        } else {
+            "pass"
+        };
+        return AutoHardwareTestResult {
+            id: "ssd_tbw_endurance".into(),
+            name: "SSD Endurance (TBW / % Used) & Swap Check".into(),
+            category: "Storage (SSD / HDD)".into(),
+            status: status.into(),
+            summary: if story_mismatch {
+                format!(
+                    "Hours mismatch: SSD reports {} POH vs {} battery cycles (check for swapped drive)",
+                    poh_opt.unwrap_or(0),
+                    cycles.unwrap_or(0)
+                )
+            } else {
+                format!(
+                    "TBW: {} · Used: {}% · Spare: {}% · POH: {} h · Media/Crit Errs: {}",
+                    tbw_opt.map(|t| format!("{:.1} TB", t)).unwrap_or_else(|| "N/A".into()),
+                    wear_opt.map(|w| w.to_string()).unwrap_or_else(|| "N/A".into()),
+                    spare_opt.map(|s| s.to_string()).unwrap_or_else(|| "N/A".into()),
+                    poh_opt.map(|h| h.to_string()).unwrap_or_else(|| "N/A".into()),
+                    errs
+                )
+            },
+            details: "Read via smartctl -j NVMe SMART log. Note: 100% Percentage Used is a warranty limit, whereas Media Errors > 0 is the fatal signal".into(),
+            metrics: vec![
+                format!("TBW: {}", tbw_opt.map(|t| format!("{:.1} TB", t)).unwrap_or_else(|| "N/A".into())),
+                format!("Used: {}%", wear_opt.map(|w| w.to_string()).unwrap_or_else(|| "N/A".into())),
+                format!("POH: {}", poh_opt.map(|h| h.to_string()).unwrap_or_else(|| "N/A".into())),
+                format!("Errors: {}", errs),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+
     #[cfg(target_os = "windows")]
     {
         let out = run_ps(
-            "Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object { $rc = $_ | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue; \"$($_.FriendlyName)|$($rc.Wear)|$($rc.PowerOnHours)|$($rc.ReadErrorsTotal)|$($rc.WriteErrorsTotal)\" }",
+            "Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object { $rc = $_ | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue; if ($rc) { \"$($_.FriendlyName)|$($rc.Wear)|$($rc.PowerOnHours)|$($rc.ReadErrorsTotal)|$($rc.WriteErrorsTotal)\" } }",
         )
         .unwrap_or_default();
         let rows: Vec<&str> = out.lines().filter(|l| !l.trim().is_empty()).collect();
         let mut max_wear: Option<u64> = None;
         let mut min_poh: Option<u64> = None;
         let mut err_count: u64 = 0;
+        let mut has_data = false;
 
         for row in &rows {
             let p: Vec<&str> = row.split('|').collect();
             if let Some(w) = p.get(1).and_then(|s| s.trim().parse::<u64>().ok()) {
                 max_wear = Some(max_wear.map_or(w, |m| m.max(w)));
+                has_data = true;
             }
             if let Some(h) = p.get(2).and_then(|s| s.trim().parse::<u64>().ok()) {
                 min_poh = Some(min_poh.map_or(h, |m| m.min(h)));
+                has_data = true;
             }
-            err_count += p.get(3).and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
-            err_count += p.get(4).and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
+            if let Some(r) = p.get(3).and_then(|s| s.trim().parse::<u64>().ok()) {
+                err_count += r;
+                has_data = true;
+            }
+            if let Some(w) = p.get(4).and_then(|s| s.trim().parse::<u64>().ok()) {
+                err_count += w;
+                has_data = true;
+            }
+        }
+
+        if !has_data {
+            return AutoHardwareTestResult {
+                id: "ssd_tbw_endurance".into(),
+                name: "SSD Endurance (TBW / % Used) & Swap Check".into(),
+                category: "Storage (SSD / HDD)".into(),
+                status: "na".into(),
+                summary: "No SMART/TBW endurance data exposed (run as Admin or install smartmontools)".into(),
+                details: "Windows did not expose StorageReliabilityCounter and smartctl was not found on PATH — never assumed PASS without data".into(),
+                metrics: vec!["TBW / Wear: N/A".into()],
+                duration_ms: start.elapsed().as_millis() as u64,
+            };
         }
 
         let story_mismatch = matches!((cycles, min_poh), (Some(c), Some(h)) if c >= 150 && h < 30);
-        let status = if err_count > 0 || max_wear.unwrap_or(0) >= 85 {
+        let status = if err_count > 0 {
             "fail"
-        } else if max_wear.unwrap_or(0) >= 60 || story_mismatch {
+        } else if max_wear.unwrap_or(0) >= 85 || story_mismatch {
             "warning"
         } else {
             "pass"
@@ -3409,7 +3517,7 @@ fn test_ssd_tbw_endurance() -> AutoHardwareTestResult {
 
         return AutoHardwareTestResult {
             id: "ssd_tbw_endurance".into(),
-            name: "SSD Endurance (Wear %) & SMART Swap Check".into(),
+            name: "SSD Endurance (TBW / % Used) & Swap Check".into(),
             category: "Storage (SSD / HDD)".into(),
             status: status.into(),
             summary: if story_mismatch {
@@ -3421,14 +3529,14 @@ fn test_ssd_tbw_endurance() -> AutoHardwareTestResult {
             } else {
                 format!(
                     "Wear: {}% · POH: {} h · R/W Errors: {}",
-                    max_wear.map(|w| w.to_string()).unwrap_or_else(|| "?".into()),
-                    min_poh.map(|h| h.to_string()).unwrap_or_else(|| "?".into()),
+                    max_wear.map(|w| w.to_string()).unwrap_or_else(|| "N/A".into()),
+                    min_poh.map(|h| h.to_string()).unwrap_or_else(|| "N/A".into()),
                     err_count
                 )
             },
             details: format!(
-                "{} · Note: SMART counters can be reset on refurbished drives; cross-check Power-On Hours against battery cycle count",
-                if rows.is_empty() { "No StorageReliabilityCounter reported".to_string() } else { rows.join(" | ") }
+                "{} · Note: 100% wear is a warranty threshold (R/W Errors > 0 is fatal); cross-check Power-On Hours vs battery cycles",
+                rows.join(" | ")
             ),
             metrics: vec![
                 format!("Wear Used: {}%", max_wear.map(|w| w.to_string()).unwrap_or_else(|| "N/A".into())),
@@ -3441,18 +3549,17 @@ fn test_ssd_tbw_endurance() -> AutoHardwareTestResult {
 
     #[cfg(not(target_os = "windows"))]
     {
-        let smart = run_sh("nvme list 2>/dev/null | head -n 5; df -h / | tail -n 1").unwrap_or_default();
         AutoHardwareTestResult {
             id: "ssd_tbw_endurance".into(),
-            name: "SSD Endurance (Wear %) & SMART Swap Check".into(),
+            name: "SSD Endurance (TBW / % Used) & Swap Check".into(),
             category: "Storage (SSD / HDD)".into(),
-            status: "pass".into(),
+            status: "na".into(),
             summary: format!(
-                "Storage endurance queried{}",
+                "No smartctl NVMe SMART data available{}",
                 cycles.map(|c| format!(" (Battery cycles: {})", c)).unwrap_or_default()
             ),
-            details: if smart.is_empty() { "Cross-check SSD hours via smartctl -A".into() } else { smart.lines().take(3).collect::<Vec<_>>().join(" | ") },
-            metrics: vec![],
+            details: "Install smartmontools (smartctl) to read Data Units Written (TBW), % Used, and Media Errors".into(),
+            metrics: vec!["TBW / Wear: N/A".into()],
             duration_ms: start.elapsed().as_millis() as u64,
         }
     }
@@ -3460,8 +3567,8 @@ fn test_ssd_tbw_endurance() -> AutoHardwareTestResult {
 
 fn test_usbc_pd_wattage() -> AutoHardwareTestResult {
     let start = Instant::now();
-    let bat = collect_battery_health();
-    if !bat.present {
+    let bat0 = collect_battery_health();
+    if !bat0.present {
         return AutoHardwareTestResult {
             id: "usbc_pd_wattage".into(),
             name: "USB-C PD & Charger Wattage Delivery".into(),
@@ -3473,7 +3580,7 @@ fn test_usbc_pd_wattage() -> AutoHardwareTestResult {
             duration_ms: start.elapsed().as_millis() as u64,
         };
     }
-    if !bat.ac_plugged {
+    if !bat0.ac_plugged {
         return AutoHardwareTestResult {
             id: "usbc_pd_wattage".into(),
             name: "USB-C PD & Charger Wattage Delivery".into(),
@@ -3486,6 +3593,10 @@ fn test_usbc_pd_wattage() -> AutoHardwareTestResult {
         };
     }
 
+    // Apply brief CPU load so charger delivery is tested under load (never flag idle/full trickle!)
+    let threads = System::new_all().cpus().len().clamp(1, 8);
+    let _ = run_timed_mops(threads, 450);
+    let bat = collect_battery_health();
     let rate_w = bat.energy_rate_w.unwrap_or(0.0);
     let pct = bat.charge_percent.unwrap_or(100.0);
     let volts = bat.voltage_v.unwrap_or(0.0);
@@ -3497,11 +3608,13 @@ fn test_usbc_pd_wattage() -> AutoHardwareTestResult {
         category: "Power & Battery".into(),
         status: if low_charge_slow { "warning" } else { "pass" }.into(),
         summary: if low_charge_slow {
-            format!("Slow charge rate {:.1}W at {:.0}% — possible weak charger or non-eMarker 60W cable", rate_w, pct)
+            format!("Slow charge {:.1}W under load at {:.0}% (below typical 45–100W OEM laptop adapter)", rate_w, pct)
+        } else if pct >= 80.0 {
+            format!("AC connected ({:.0}% near-full trickle is normal · {:.1}W @ {:.2}V)", pct, rate_w, volts)
         } else {
-            format!("AC connected · Delivering {:.1}W @ {:.2}V ({:.0}% charge)", rate_w, volts, pct)
+            format!("AC connected · Delivering {:.1}W @ {:.2}V under load ({:.0}%)", rate_w, volts, pct)
         },
-        details: "Measures live charging rate from battery telemetry. True cable eMarker/PDO ratings require an inline USB-C hardware meter".into(),
+        details: "Tested under load (idle/near-full >=80% trickle is normal). True cable eMarker/PDO negotiation requires an inline USB-C hardware meter; compare against OEM brick rating".into(),
         metrics: vec![format!("Rate: {:.1} W", rate_w), format!("Voltage: {:.2} V", volts)],
         duration_ms: start.elapsed().as_millis() as u64,
     }
@@ -3512,17 +3625,17 @@ fn test_wifi_capabilities() -> AutoHardwareTestResult {
     #[cfg(target_os = "windows")]
     {
         let out = run_ps(
-            "netsh wlan show interfaces 2>$null | Select-String -Pattern 'Radio type|Band|Channel|Receive rate|Transmit rate|Signal' | ForEach-Object { $_.Line.Trim() }",
+            "netsh wlan show interfaces 2>$null | Select-String -Pattern 'Radio type|Authentication|Band|Channel|Receive rate|Transmit rate|Signal|State' | ForEach-Object { $_.Line.Trim() }",
         )
         .unwrap_or_default();
-        if out.trim().is_empty() {
+        if out.trim().is_empty() || out.to_lowercase().contains("disconnected") {
             return AutoHardwareTestResult {
                 id: "wifi_capabilities".into(),
-                name: "Wi-Fi Standard (5/6/6E/7) & Link Rate".into(),
+                name: "Wi-Fi Standard (5/6/6E/7), Band & Auth".into(),
                 category: "Network & Wireless".into(),
                 status: "na".into(),
                 summary: "Wi-Fi disconnected or Ethernet-only (no active WLAN association)".into(),
-                details: "Connect to Wi-Fi to read negotiated 802.11ax/be/ac standard and Mbps link rate".into(),
+                details: "Connect to Wi-Fi to inspect 802.11ax/be/ac PHY mode, 2.4/5/6 GHz band, channel, Mbps & WPA3".into(),
                 metrics: vec![],
                 duration_ms: start.elapsed().as_millis() as u64,
             };
@@ -3540,27 +3653,47 @@ fn test_wifi_capabilities() -> AutoHardwareTestResult {
         } else {
             "Wi-Fi Active"
         };
+        let extract = |key: &str| -> Option<String> {
+            out.lines()
+                .find(|l| l.to_lowercase().starts_with(&key.to_lowercase()))
+                .and_then(|l| l.split_once(':').map(|(_, v)| v.trim().to_string()))
+        };
+        let band = extract("Band").unwrap_or_else(|| "Unknown".into());
+        let chan = extract("Channel").unwrap_or_else(|| "?".into());
+        let auth = extract("Authentication").unwrap_or_else(|| "Unknown".into());
+        let rx = extract("Receive rate").unwrap_or_else(|| "?".into());
+        let sig = extract("Signal").unwrap_or_else(|| "?".into());
+        let wpa2_on_wifi7 = gen.contains("Wi-Fi 7") && auth.contains("WPA2");
+
         return AutoHardwareTestResult {
             id: "wifi_capabilities".into(),
-            name: "Wi-Fi Standard (5/6/6E/7) & Link Rate".into(),
+            name: "Wi-Fi Standard (5/6/6E/7), Band & Auth".into(),
             category: "Network & Wireless".into(),
-            status: if legacy_n { "warning" } else { "pass" }.into(),
-            summary: format!("Negotiated {} · {}", gen, out.lines().take(2).collect::<Vec<_>>().join(" · ")),
+            status: if legacy_n || wpa2_on_wifi7 { "warning" } else { "pass" }.into(),
+            summary: format!(
+                "{} · Band {} (Ch {}) · {} Mbps · {}",
+                gen, band, chan, rx, auth
+            ),
             details: out.lines().collect::<Vec<_>>().join(" | "),
-            metrics: vec![format!("Standard: {}", gen)],
+            metrics: vec![
+                format!("PHY: {}", gen),
+                format!("Band: {} (Ch {})", band, chan),
+                format!("Link: {} Mbps ({})", rx, sig),
+                format!("Auth: {}", auth),
+            ],
             duration_ms: start.elapsed().as_millis() as u64,
         };
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        let out = run_sh("iw dev 2>/dev/null | head -n 10; system_profiler SPAirPortDataType 2>/dev/null | grep -E 'PHY Mode|Channel|Transmit Rate' | head -n 5").unwrap_or_default();
+        let out = run_sh("iw dev 2>/dev/null | head -n 12; system_profiler SPAirPortDataType 2>/dev/null | grep -E 'PHY Mode|Channel|Security|Transmit Rate' | head -n 6").unwrap_or_default();
         AutoHardwareTestResult {
             id: "wifi_capabilities".into(),
-            name: "Wi-Fi Standard (5/6/6E/7) & Link Rate".into(),
+            name: "Wi-Fi Standard (5/6/6E/7), Band & Auth".into(),
             category: "Network & Wireless".into(),
             status: if out.is_empty() { "na" } else { "pass" }.into(),
-            summary: if out.is_empty() { "No active Wi-Fi PHY info available".into() } else { out.lines().take(2).collect::<Vec<_>>().join(" · ") },
+            summary: if out.is_empty() { "No active Wi-Fi PHY info available".into() } else { out.lines().take(3).collect::<Vec<_>>().join(" · ") },
             details: out,
             metrics: vec![],
             duration_ms: start.elapsed().as_millis() as u64,
@@ -3568,36 +3701,62 @@ fn test_wifi_capabilities() -> AutoHardwareTestResult {
     }
 }
 
-fn test_battery_voltage_drop() -> AutoHardwareTestResult {
+fn test_battery_voltage_drop_secs(sample_secs: u64) -> AutoHardwareTestResult {
     let start = Instant::now();
-    let b1 = collect_battery_health();
-    if !b1.present {
+    let b0 = collect_battery_health();
+    if !b0.present || b0.voltage_v.is_none() {
         return AutoHardwareTestResult {
             id: "battery_voltage_drop".into(),
-            name: "Battery Voltage Sag & Gauge Drift".into(),
+            name: "Battery Voltage Sag & Gauge Drift (10s @ 1Hz)".into(),
             category: "Power & Battery".into(),
             status: "na".into(),
-            summary: "No internal battery detected".into(),
+            summary: if !b0.present {
+                "No internal battery detected".into()
+            } else {
+                "No live battery voltage sensor exposed — run Battery Health manually".into()
+            },
             details: "".into(),
             metrics: vec![],
             duration_ms: start.elapsed().as_millis() as u64,
         };
     }
 
+    let mut v_min = b0.voltage_v.unwrap_or(0.0);
+    let mut v_max = v_min;
+    let p_start = b0.charge_percent.unwrap_or(0.0);
+    let mut p_min = p_start;
+    let mut p_max = p_start;
+    let mut v_last = v_min;
+
     let threads = System::new_all().cpus().len().clamp(1, 8);
-    let _ = run_timed_mops(threads, 300);
-    let b2 = collect_battery_health();
+    let secs = sample_secs.max(1);
+    for _ in 0..secs {
+        let _ = run_timed_mops(threads, 1000);
+        let snap = collect_battery_health();
+        if let Some(v) = snap.voltage_v {
+            if v < v_min {
+                v_min = v;
+            }
+            if v > v_max {
+                v_max = v;
+            }
+            v_last = v;
+        }
+        if let Some(p) = snap.charge_percent {
+            if p < p_min {
+                p_min = p;
+            }
+            if p > p_max {
+                p_max = p;
+            }
+        }
+    }
 
-    let v1 = b1.voltage_v.unwrap_or(0.0);
-    let v2 = b2.voltage_v.unwrap_or(v1);
-    let v_drop = (v1 - v2).max(0.0);
-    let p1 = b1.charge_percent.unwrap_or(0.0);
-    let p2 = b2.charge_percent.unwrap_or(p1);
-    let pct_jump = (p1 - p2).abs();
-
-    let status = if v_drop >= 0.65 || pct_jump >= 4.0 {
+    let v_drop = (v_max - v_min).max(0.0);
+    let pct_jump = (p_max - p_min).max(0.0);
+    let status = if v_drop >= 0.70 || pct_jump >= 4.0 {
         "fail"
-    } else if v_drop >= 0.35 || pct_jump >= 2.0 {
+    } else if v_drop >= 0.40 || pct_jump >= 2.0 {
         "warning"
     } else {
         "pass"
@@ -3605,17 +3764,27 @@ fn test_battery_voltage_drop() -> AutoHardwareTestResult {
 
     AutoHardwareTestResult {
         id: "battery_voltage_drop".into(),
-        name: "Battery Voltage Sag & Gauge Drift".into(),
+        name: "Battery Voltage Sag & Gauge Drift (10s @ 1Hz)".into(),
         category: "Power & Battery".into(),
         status: status.into(),
         summary: format!(
-            "Voltage {:.2}V -> {:.2}V (drop {:.2}V) · Charge {:.0}% -> {:.0}%",
-            v1, v2, v_drop, p1, p2
+            "1Hz ({}s): {:.2}V -> {:.2}V (min {:.2}V, sag {:.2}V) · SoC {:.0}% -> {:.0}%",
+            secs,
+            b0.voltage_v.unwrap_or(0.0),
+            v_last,
+            v_min,
+            v_drop,
+            p_start,
+            p_max
         ),
-        details: "Samples sudden voltage collapse or gauge jumps during burst load. Calibration resets the fuel gauge only and cannot restore worn capacity".into(),
-        metrics: vec![format!("Sag: {:.2}V", v_drop), format!("Pct Drift: {:.1}%", pct_jump)],
+        details: "Samples 1 Hz under sustained compute load to catch aging cell voltage collapse or fuel-gauge jumps. Calibration resets the gauge only".into(),
+        metrics: vec![format!("Max Sag: {:.2}V", v_drop), format!("SoC Drift: {:.1}%", pct_jump)],
         duration_ms: start.elapsed().as_millis() as u64,
     }
+}
+
+fn test_battery_voltage_drop() -> AutoHardwareTestResult {
+    test_battery_voltage_drop_secs(10)
 }
 
 fn test_bios_firmware_audit() -> AutoHardwareTestResult {
@@ -3633,16 +3802,15 @@ fn test_bios_firmware_audit() -> AutoHardwareTestResult {
         let ec = parts.get(3).copied().unwrap_or("?");
         let computrace = parts.get(4).copied().unwrap_or("").trim();
 
+        // Only warn on very old firmware (7+ years); rpcnet stub alone is a warning, not proof of active lock
         let year_old = rel
             .split('-')
             .next()
             .and_then(|y| y.parse::<i32>().ok())
-            .map(|y| Utc::now().year() - y >= 4)
+            .map(|y| Utc::now().year() - y >= 7)
             .unwrap_or(false);
 
-        let status = if !computrace.is_empty() {
-            "fail"
-        } else if year_old {
+        let status = if !computrace.is_empty() || year_old {
             "warning"
         } else {
             "pass"
@@ -3654,12 +3822,14 @@ fn test_bios_firmware_audit() -> AutoHardwareTestResult {
             category: "Motherboard & Firmware".into(),
             status: status.into(),
             summary: if !computrace.is_empty() {
-                format!("Active Computrace/Absolute agent detected ({}) · BIOS {} ({})", computrace, ver, rel)
+                format!("Absolute/rpcnet service present ({}) — verify Computrace in BIOS · {} ({})", computrace, ver, rel)
+            } else if year_old {
+                format!("Legacy BIOS {} ({}, 7+ yrs old) · EC {} · Check OEM security updates", ver, rel, ec)
             } else {
-                format!("BIOS {} ({}) · EC {} · Computrace Inactive", ver, rel, ec)
+                format!("BIOS {} ({}) · EC {} · No active Absolute service", ver, rel, ec)
             },
-            details: format!("Vendor: {} · Check OEM support portal for newer firmware/security patches (read-only audit)", vendor),
-            metrics: vec![format!("BIOS Date: {}", rel), format!("EC: {}", ec), format!("Computrace: {}", if computrace.is_empty() { "Clear" } else { computrace })],
+            details: format!("Vendor: {} · Verify Computrace/Supervisor password directly in BIOS Security menu (read-only audit)", vendor),
+            metrics: vec![format!("BIOS Date: {}", rel), format!("EC: {}", ec), format!("Service: {}", if computrace.is_empty() { "None" } else { computrace })],
             duration_ms: start.elapsed().as_millis() as u64,
         };
     }
@@ -3785,7 +3955,7 @@ mod tests {
         assert_eq!(pd.id, "usbc_pd_wattage");
         let wifi = run_hardware_test("wifi_capabilities").expect("wifi_capabilities probe");
         assert_eq!(wifi.id, "wifi_capabilities");
-        let vdrop = run_hardware_test("battery_voltage_drop").expect("battery_voltage_drop probe");
+        let vdrop = test_battery_voltage_drop_secs(1);
         assert_eq!(vdrop.id, "battery_voltage_drop");
         let bios = run_hardware_test("bios_firmware_audit").expect("bios_firmware_audit probe");
         assert_eq!(bios.id, "bios_firmware_audit");
