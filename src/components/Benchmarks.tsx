@@ -26,6 +26,8 @@ import {
 } from "recharts";
 import {
   clearBenchmarkHistory,
+  collectSystemIdentity,
+  getCoreTempSpread,
   getLiveTelemetry,
   getReferenceScores,
   isStressRunning,
@@ -38,7 +40,8 @@ import {
   startCpuStress,
   stopCpuStress,
 } from "../services/backend";
-import type { BenchmarkResult } from "../types/hardware";
+import { MODEL_BASELINES, matchModelBaseline } from "../data/modelBaselines";
+import type { BenchmarkResult, CoreTempSpread, SystemIdentity } from "../types/hardware";
 
 interface BenchmarksProps {
   onToast: (msg: string) => void;
@@ -117,6 +120,11 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
   const [slcSizeGb, setSlcSizeGb] = useState<2 | 4 | 8>(2);
   const [slcRunning, setSlcRunning] = useState(false);
   const [slcResult, setSlcResult] = useState<BenchmarkResult | null>(null);
+  const [coreSpread, setCoreSpread] = useState<CoreTempSpread | null>(null);
+  const [stressStartMs, setStressStartMs] = useState<number | null>(null);
+  const [watchdogTripped, setWatchdogTripped] = useState(false);
+  const [sysIdentity, setSysIdentity] = useState<SystemIdentity | null>(null);
+  const [selectedBaselineId, setSelectedBaselineId] = useState<string>("");
 
   const refreshHistory = async () => {
     try {
@@ -130,6 +138,13 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
   useEffect(() => {
     refreshHistory();
     getReferenceScores().then(setRefScores).catch(() => {});
+    collectSystemIdentity()
+      .then((id) => {
+        setSysIdentity(id);
+        const matched = matchModelBaseline(id.model, id.cpu_brand);
+        if (matched) setSelectedBaselineId(matched.id);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -188,10 +203,12 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
     if (!stressActive) return;
     const poll = setInterval(async () => {
       try {
-        const [active, snap] = await Promise.all([
+        const [active, snap, spread] = await Promise.all([
           isStressRunning(),
           getLiveTelemetry(),
+          getCoreTempSpread(),
         ]);
+        setCoreSpread(spread);
         setStressPoints((prev) => [
           ...prev.slice(-30),
           {
@@ -208,6 +225,7 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
         if (snap.max_temp_c != null && snap.max_temp_c >= 95) {
           await stopCpuStress();
           setStressActive(false);
+          setWatchdogTripped(true);
           onToast(`Thermal safety auto-stop triggered at ${snap.max_temp_c.toFixed(1)}°C (>= 95°C limit).`);
           return;
         }
@@ -595,41 +613,115 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
         </div>
       )}
 
-      {subTab === "compare" && (
-        <div className="card p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="font-semibold text-base">CPU Reference Comparison</h2>
-              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                Run the CPU benchmark first to compare your score against reference processors in <code>data/reference_scores.json</code>.
-              </p>
+      {subTab === "compare" && (() => {
+        const activeModel = MODEL_BASELINES.find((m) => m.id === selectedBaselineId) ?? MODEL_BASELINES[0];
+        const cpuScore = latest.CPU?.score ?? null;
+        const cpuWithinExpected =
+          cpuScore != null &&
+          cpuScore >= activeModel.expectedCpuScore[0] &&
+          cpuScore <= activeModel.expectedCpuScore[1];
+        const cpuBelowExpected = cpuScore != null && cpuScore < activeModel.expectedCpuScore[0];
+        return (
+        <div className="space-y-4">
+          <div className="card p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold text-base">CPU Reference Comparison</h2>
+                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  Compare your score against reference processors in <code>data/reference_scores.json</code>.
+                </p>
+              </div>
+              {!latest.CPU && (
+                <button className="btn-primary" onClick={() => executeBench("CPU")}>
+                  <Play size={14} /> Run CPU Benchmark
+                </button>
+              )}
             </div>
-            {!latest.CPU && (
-              <button className="btn-primary" onClick={() => executeBench("CPU")}>
-                <Play size={14} /> Run CPU Benchmark
-              </button>
-            )}
+            <div style={{ width: "100%", height: 300 }}>
+              <ResponsiveContainer>
+                <BarChart data={compareData} layout="vertical" margin={{ left: 30, right: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis type="number" domain={[0, 100000]} stroke="var(--text-muted)" fontSize={11} />
+                  <YAxis type="category" dataKey="name" width={140} stroke="var(--text-secondary)" fontSize={11} />
+                  <Tooltip
+                    contentStyle={{
+                      background: "var(--bg-card)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 10,
+                      fontSize: 12,
+                    }}
+                  />
+                  <Bar dataKey="score" fill="var(--accent)" radius={[0, 6, 6, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
-          <div style={{ width: "100%", height: 300 }}>
-            <ResponsiveContainer>
-              <BarChart data={compareData} layout="vertical" margin={{ left: 30, right: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis type="number" domain={[0, 100000]} stroke="var(--text-muted)" fontSize={11} />
-                <YAxis type="category" dataKey="name" width={140} stroke="var(--text-secondary)" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    background: "var(--bg-card)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 10,
-                    fontSize: 12,
+
+          <div className="card p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-semibold text-sm">Same-Model Used Laptop Baseline Database</h3>
+                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  Detected: <strong>{sysIdentity ? `${sysIdentity.manufacturer} ${sysIdentity.model}` : "Detecting..."}</strong>
+                </p>
+              </div>
+              <select
+                value={activeModel.id}
+                onChange={(e) => setSelectedBaselineId(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg text-xs outline-none"
+                style={{
+                  background: "var(--bg-primary)",
+                  border: "1px solid var(--border)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                {MODEL_BASELINES.map((m) => (
+                  <option key={m.id} value={m.id}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
+                <div style={{ color: "var(--text-muted)" }}>Expected CPU Score</div>
+                <div className="font-bold font-mono-num mt-0.5">
+                  {activeModel.expectedCpuScore[0].toLocaleString()} – {activeModel.expectedCpuScore[1].toLocaleString()}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
+                <div style={{ color: "var(--text-muted)" }}>Your CPU vs Model</div>
+                <div
+                  className="font-bold mt-0.5"
+                  style={{
+                    color: cpuBelowExpected ? "var(--red)" : cpuWithinExpected ? "var(--green)" : "var(--text-primary)",
                   }}
-                />
-                <Bar dataKey="score" fill="var(--accent)" radius={[0, 6, 6, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+                >
+                  {cpuScore == null
+                    ? "Run CPU Bench"
+                    : cpuBelowExpected
+                      ? `${cpuScore.toLocaleString()} (Below Normal)`
+                      : `${cpuScore.toLocaleString()} (Normal/Above)`}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
+                <div style={{ color: "var(--text-muted)" }}>OEM Charger / Max Temp</div>
+                <div className="font-bold mt-0.5 font-mono-num">
+                  {activeModel.oemChargerWattage}W · &lt;{activeModel.maxSafeLoadTempC}°C
+                </div>
+              </div>
+              <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
+                <div style={{ color: "var(--text-muted)" }}>Used Market Range</div>
+                <div className="font-bold mt-0.5">{activeModel.typicalUsedPricePkr}</div>
+              </div>
+            </div>
+            <ul className="list-disc pl-5 text-xs space-y-1" style={{ color: "var(--text-secondary)" }}>
+              {activeModel.knownTraps.map((trap, idx) => (
+                <li key={idx}>{trap}</li>
+              ))}
+            </ul>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {subTab === "stress" && (
         <div className="card p-6 space-y-5">
@@ -650,14 +742,19 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
               >
                 {combinedPowerMode ? "CPU + GPU Power Mode" : "CPU Only Mode"}
               </button>
-              {[15, 30, 60].map((sec) => (
+              {[
+                { sec: 15, label: "15s" },
+                { sec: 30, label: "30s" },
+                { sec: 60, label: "60s" },
+                { sec: 600, label: "10m Paste Test" },
+              ].map((opt) => (
                 <button
-                  key={sec}
+                  key={opt.sec}
                   disabled={stressActive}
-                  className={stressDuration === sec ? "btn-primary" : "btn-secondary"}
-                  onClick={() => setStressDuration(sec)}
+                  className={stressDuration === opt.sec ? "btn-primary" : "btn-secondary"}
+                  onClick={() => setStressDuration(opt.sec)}
                 >
-                  {sec}s
+                  {opt.label}
                 </button>
               ))}
               {!stressActive ? (
@@ -666,10 +763,12 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
                   style={{ background: "var(--red)" }}
                   onClick={async () => {
                     setStressPoints([]);
+                    setWatchdogTripped(false);
+                    setStressStartMs(Date.now());
                     const started = await startCpuStress(stressDuration);
                     if (started) {
                       setStressActive(true);
-                      onToast(`CPU Stress test started (${stressDuration}s)`);
+                      onToast(`Stress test started (${stressDuration === 600 ? "10 min Thermal-Paste Protocol" : `${stressDuration}s`})`);
                     }
                   }}
                 >
@@ -715,6 +814,46 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+
+          {coreSpread && (() => {
+            const elapsedSecs = stressStartMs ? Math.round((Date.now() - stressStartMs) / 1000) : 0;
+            const delta = coreSpread.delta_c ?? 0;
+            const maxC = coreSpread.max_c ?? 0;
+            let diag = "Healthy Thermal Interface";
+            let diagColor = "var(--green)";
+            let diagMsg = "Temperatures are balanced across exposed sensors without severe thermal runaway.";
+            if (watchdogTripped || (maxC >= 93 && elapsedSecs <= 25)) {
+              diag = "Dead Fan / Blocked Heatsink";
+              diagColor = "var(--red)";
+              diagMsg = "Temperature spiked past >=93°C rapidly or hit the 95°C Rust watchdog. Check fan spin immediately.";
+            } else if (delta >= 12) {
+              diag = "Uneven / Dried Thermal Paste";
+              diagColor = "var(--yellow)";
+              diagMsg = `Core-to-core spread is ${delta.toFixed(1)}°C (>=12°C gap). Classic pump-out or dried paste needing a repaste.`;
+            } else if (maxC >= 90 && delta < 10) {
+              diag = "Clogged Dust / Weak Airflow";
+              diagColor = "var(--yellow)";
+              diagMsg = `All cores uniformly hot (${maxC.toFixed(1)}°C with ${delta.toFixed(1)}°C spread) — clean fin dust/vents.`;
+            }
+            return (
+              <div
+                className="p-3.5 rounded-xl space-y-1.5 text-xs"
+                style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">
+                    10-Minute Thermal-Paste vs Dust Diagnosis:{" "}
+                    <strong style={{ color: diagColor }}>{diag}</strong>
+                  </span>
+                  <span className="font-mono-num" style={{ color: "var(--text-secondary)" }}>
+                    Min: {coreSpread.min_c?.toFixed(1) ?? "N/A"}°C · Max: {coreSpread.max_c?.toFixed(1) ?? "N/A"}°C · Core Delta:{" "}
+                    <strong>{coreSpread.delta_c?.toFixed(1) ?? "N/A"}°C</strong> ({coreSpread.sensor_count} sensors)
+                  </span>
+                </div>
+                <p style={{ color: "var(--text-secondary)" }}>{diagMsg}</p>
+              </div>
+            );
+          })()}
         </div>
       )}
 

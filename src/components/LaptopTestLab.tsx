@@ -6,7 +6,9 @@ import {
   Bluetooth,
   Camera,
   CheckCircle2,
+  Copy,
   Cpu,
+  ExternalLink,
   FileCheck2,
   HardDrive,
   History,
@@ -24,6 +26,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Store,
   Thermometer,
   Usb,
   Volume2,
@@ -45,6 +48,7 @@ import {
   getRepairCostRange,
   type RepairCurrency,
 } from "../data/plainEnglishGuides";
+import { matchModelBaseline } from "../data/modelBaselines";
 import type {
   AutoHardwareTestResult,
   LaptopReport,
@@ -62,6 +66,7 @@ import MicrophoneTest from "./tests/MicrophoneTest";
 import PortsTest from "./tests/PortsTest";
 import ReportModal from "./tests/ReportModal";
 import TouchpadTest from "./tests/TouchpadTest";
+import TouchscreenTest from "./tests/TouchscreenTest";
 import WebcamTest from "./tests/WebcamTest";
 
 interface LaptopTestLabProps {
@@ -112,15 +117,17 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "nvme_pcie_bus", name: "NVMe/PCIe Bus & Storage I/O Resets", category: "Storage (SSD / HDD)", status: "pending", summary: "Bus type (NVMe/SATA/HDD) & 30d Event 129/153 I/O resets", details: "", metrics: [], notes: "", checked_at: null },
   { id: "ntfs_fs_health", name: "NTFS File System & Dirty Volume Check", category: "Storage (SSD / HDD)", status: "pending", summary: "Checks Event 55/98 FS corruption & dirty volume bit", details: "", metrics: [], notes: "", checked_at: null },
   { id: "ssd_tbw_endurance", name: "SSD Endurance (Wear %) & SMART Swap Check", category: "Storage (SSD / HDD)", status: "pending", summary: "Wear %, Power-On Hours vs battery cycles & media errors", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "ssd_surface_media_deep", name: "SSD Surface Latency & Media Errors", category: "Storage (SSD / HDD)", status: "pending", summary: "SMART media_errors + 32-sector random 4K read latency probe", details: "", metrics: [], notes: "", checked_at: null },
   // 4. Graphics (GPU)
   { id: "gpu", name: "GPU & WebGL Acceleration", category: "Graphics (GPU)", status: "pending", summary: "OS GPU driver health + automated WebGL shader check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "gpu_basic_driver", name: "GPU Driver Binding & SUBSYS Check", category: "Graphics (GPU)", status: "pending", summary: "Catches Microsoft Basic Display & SUBSYS_00000000 dead dGPU", details: "", metrics: [], notes: "", checked_at: null },
-  { id: "gpu_vram_stress", name: "GPU Driver Reset (TDR) & VRAM Check", category: "Graphics (GPU)", status: "pending", summary: "30d Event 4101 TDR resets + 16 MB VRAM render readback", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "gpu_vram_stress", name: "GPU Driver Reset (TDR) & VRAM Check", category: "Graphics (GPU)", status: "pending", summary: "30d Event 4101 TDR resets + 64 MB per-pixel VRAM readback", details: "", metrics: [], notes: "", checked_at: null },
   // 5. Power & Battery
   { id: "battery", name: "Battery & Power Controller", category: "Power & Battery", status: "pending", summary: "Wear %, design vs full capacity, cycles & AC state", details: "", metrics: [], notes: "", checked_at: null },
   { id: "battery_stability", name: "Battery Cell & Cycle Stability", category: "Power & Battery", status: "pending", summary: "Samples cell voltage drift, temp & cycle wear", details: "", metrics: [], notes: "", checked_at: null },
   { id: "power_charger", name: "AC Charger & Power Delivery", category: "Power & Battery", status: "pending", summary: "Adapter wattage rate, voltage & charging status", details: "", metrics: [], notes: "", checked_at: null },
   { id: "usbc_pd_wattage", name: "USB-C PD & Charger Wattage Delivery", category: "Power & Battery", status: "pending", summary: "Reads live charging rate (W) to catch 65W/non-eMarker caps", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "charger_emarker_audit", name: "Charger / eMarker Cable & PDO Audit", category: "Power & Battery", status: "pending", summary: "Audits dGPU/standard wattage match & copy-brick delivery", details: "", metrics: [], notes: "", checked_at: null },
   { id: "battery_voltage_drop", name: "Battery Voltage Sag & Gauge Drift", category: "Power & Battery", status: "pending", summary: "Samples sudden voltage collapse & gauge jumps under load", details: "", metrics: [], notes: "", checked_at: null },
   { id: "plugged_load_drain", name: "Plugged-In Load & Charger Hold Check", category: "Power & Battery", status: "pending", summary: "Detects weak/fake brick battery drain under AC load", details: "", metrics: [], notes: "", checked_at: null },
   { id: "idle_power_drain", name: "Idle Power Draw & Wake Blockers", category: "Power & Battery", status: "pending", summary: "Detects high idle drain from awake dGPU / C-state blockers", details: "", metrics: [], notes: "", checked_at: null },
@@ -146,6 +153,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "touchpad", name: "Touchpad & Pointing Device", category: "Input & External Ports", status: "pending", summary: "OS pointing/trackpad HID controller health", details: "", metrics: [], notes: "", checked_at: null },
   { id: "usb_ports", name: "USB Controllers & Ports", category: "Input & External Ports", status: "pending", summary: "USB host controllers, hubs & device error check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "thunderbolt_usbc", name: "USB-C PD & Thunderbolt Controller", category: "Input & External Ports", status: "pending", summary: "UCM / USB4 / Thunderbolt controller driver & bus health", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "thunderbolt_tunneling", name: "Thunderbolt / USB4 Tunneling Verification", category: "Input & External Ports", status: "pending", summary: "Distinguishes real Thunderbolt/USB4 PCIe routers from plain USB-C", details: "", metrics: [], notes: "", checked_at: null },
   // 10. Motherboard & Firmware
   { id: "firmware", name: "Motherboard, BIOS & TPM", category: "Motherboard & Firmware", status: "pending", summary: "Baseboard model, BIOS version & TPM status", details: "", metrics: [], notes: "", checked_at: null },
   { id: "acpi_ec_errors", name: "ACPI & Embedded Controller (EC) Audit", category: "Motherboard & Firmware", status: "pending", summary: "30d ACPI/EC timeout logs affecting fans, battery & sleep", details: "", metrics: [], notes: "", checked_at: null },
@@ -154,10 +162,12 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "whea_bsod", name: "WHEA Hardware Errors & BSODs", category: "Motherboard & Firmware", status: "pending", summary: "30-day WHEA-Logger, BSOD, Kernel-Power 41 & minidumps", details: "", metrics: [], notes: "", checked_at: null },
   { id: "device_errors", name: "Device Manager & PCIe Bus Sweep", category: "Motherboard & Firmware", status: "pending", summary: "Catches Code 10 / Code 43 faults across all hardware", details: "", metrics: [], notes: "", checked_at: null },
   { id: "bios_firmware_audit", name: "BIOS/EC Version & Computrace Audit", category: "Motherboard & Firmware", status: "pending", summary: "Checks BIOS/EC version, age & Computrace/Absolute lock", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "oem_driver_bios_audit", name: "OEM Driver, Board-Swap & Serial Audit", category: "Motherboard & Firmware", status: "pending", summary: "Checks SMBIOS serial validity & Microsoft Basic fallback drivers", details: "", metrics: [], notes: "", checked_at: null },
   // 11. OS, Security & Software
   { id: "dpc_latency", name: "Scheduler / DPC Latency & Audio Jitter", category: "OS, Security & Software", status: "pending", summary: "Detects driver stalls causing audio crackle & stutter", details: "", metrics: [], notes: "", checked_at: null },
   { id: "biometrics", name: "Fingerprint & Biometrics Sensor", category: "OS, Security & Software", status: "pending", summary: "Checks fingerprint / IR biometric controller health", details: "", metrics: [], notes: "", checked_at: null },
   { id: "bitlocker_mdm", name: "MDM Corporate Lock & Encryption", category: "OS, Security & Software", status: "pending", summary: "Checks AzureAD/Domain/MDM enrollment & BitLocker/LUKS", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "stolen_lock_audit", name: "Stolen / Corporate Lock & Autopilot Audit", category: "OS, Security & Software", status: "pending", summary: "Unified Autopilot, Domain, BitLocker & Computrace buyer lock check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "secure_boot", name: "UEFI Secure Boot & OS Mode", category: "OS, Security & Software", status: "pending", summary: "UEFI Secure Boot state & OS edition check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "os_activation", name: "OS License & KMS Scam Check", category: "OS, Security & Software", status: "pending", summary: "Verifies genuine OEM/Retail OS vs KMS volume crack", details: "", metrics: [], notes: "", checked_at: null },
   { id: "boot_security_tamper", name: "OS Security & TestSigning Tamper Check", category: "OS, Security & Software", status: "pending", summary: "Checks Real-Time AV, unsigned TestSigning & hosts file", details: "", metrics: [], notes: "", checked_at: null },
@@ -206,8 +216,43 @@ const REPAIR_HINTS: Record<string, string> = {
   usbc_pd_wattage: "Slow USB-C charging wattage — test with full-wattage OEM charger & 100W eMarker cable.",
   wifi_capabilities: "Legacy Wi-Fi 802.11n negotiated — update driver or check Wi-Fi card hardware.",
   battery_voltage_drop: "Sharp battery voltage sag or gauge jump under load — battery cell aging or calibration drift ($60–$140).",
-  bios_firmware_audit: "Active Computrace agent or 4+ year old BIOS — verify ownership transfer and update firmware cleanly.",
+  bios_firmware_audit: "Active Computrace agent or 7+ year old BIOS — verify ownership transfer and update firmware cleanly.",
+  thunderbolt_tunneling: "Standard USB-C port only (no Thunderbolt/USB4 PCIe tunneling controller found).",
+  charger_emarker_audit: "Low wattage under load — verify genuine OEM charger brick & 100W eMarker USB-C cable.",
+  ssd_surface_media_deep: "SSD media errors or >150ms NAND latency stalls detected — replace SSD before buying.",
+  stolen_lock_audit: "MDM/Autopilot or Computrace lock flag — DO NOT PAY until seller proves clean unenrollment.",
+  oem_driver_bios_audit: "Blank/generic SMBIOS serial or Microsoft Basic fallback driver — inspect for swapped board or dead chip.",
 };
+
+const DEAL_BREAKER_IDS = [
+  "battery",
+  "ssd_tbw_endurance",
+  "ssd_surface_media_deep",
+  "ram",
+  "gpu_basic_driver",
+  "gpu_vram_stress",
+  "bd_prochot_clock",
+  "thermal_throttle",
+  "whea_bsod",
+  "stolen_lock_audit",
+  "oem_driver_bios_audit",
+  "thunderbolt_tunneling",
+  "usbc_pd_wattage",
+  "charger_emarker_audit",
+  "wifi_net",
+] as const;
+
+function getWarrantyLookupInfo(manufacturer: string): { label: string; url: string } {
+  const m = manufacturer.toLowerCase();
+  if (m.includes("lenovo")) return { label: "Lenovo Warranty", url: "https://pcsupport.lenovo.com/us/en/warranty-lookup" };
+  if (m.includes("dell")) return { label: "Dell Support / Tag", url: "https://www.dell.com/support/home/en-us/products" };
+  if (m.includes("hp") || m.includes("hewlett")) return { label: "HP Warranty Check", url: "https://support.hp.com/us-en/check-warranty" };
+  if (m.includes("apple")) return { label: "Apple Check Coverage", url: "https://checkcoverage.apple.com/" };
+  if (m.includes("asus")) return { label: "ASUS Warranty Inquiry", url: "https://www.asus.com/support/warranty-status-inquiry/" };
+  if (m.includes("acer")) return { label: "Acer Support Lookup", url: "https://www.acer.com/us-en/support/warranty" };
+  if (m.includes("msi")) return { label: "MSI Warranty Lookup", url: "https://account.msi.com/services/warranty" };
+  return { label: "Search OEM Serial", url: "https://www.google.com/search?q=laptop+warranty+check" };
+}
 
 const MANUAL_TESTS = [
   { id: "display", name: "LCD/OLED Dead Pixels & Burn-In" },
@@ -219,6 +264,7 @@ const MANUAL_TESTS = [
   { id: "microphone", name: "Mic Voice Playback" },
   { id: "webcam", name: "Camera Lens Clarity" },
   { id: "ports", name: "Physical Plug/Unplug Check" },
+  { id: "touchscreen", name: "Touchscreen & Stylus Dead-Zones" },
 ] as const;
 
 const ICON_MAP: Record<string, typeof Cpu> = {
@@ -278,6 +324,11 @@ const ICON_MAP: Record<string, typeof Cpu> = {
   wifi_capabilities: Wifi,
   battery_voltage_drop: BatteryCharging,
   bios_firmware_audit: ShieldAlert,
+  thunderbolt_tunneling: Usb,
+  charger_emarker_audit: PlugZap,
+  ssd_surface_media_deep: HardDrive,
+  stolen_lock_audit: ShieldAlert,
+  oem_driver_bios_audit: ShieldCheck,
 };
 
 const LAB_STORAGE_KEY = "probiq_last_hardware_lab_v1";
@@ -377,6 +428,9 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
   const [showReport, setShowReport] = useState(false);
   const [labHistory, setLabHistory] = useState<LabHistoryEntry[]>(() => loadLabHistory());
   const [showHistory, setShowHistory] = useState(false);
+  const [shopMode, setShopMode] = useState(false);
+  const [askingPrice, setAskingPrice] = useState("");
+  const [warrantyStatus, setWarrantyStatus] = useState<"Unverified" | "Active" | "Expired">("Unverified");
   const [currency, setCurrency] = useState<RepairCurrency>(() => {
     try {
       return localStorage.getItem(CURRENCY_KEY) === "PKR" ? "PKR" : "USD";
@@ -384,6 +438,12 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
       return "USD";
     }
   });
+
+  useEffect(() => {
+    if (!identity) {
+      collectSystemIdentity().then(setIdentity).catch(() => {});
+    }
+  }, [identity]);
 
   const acousticCacheRef = useRef<Awaited<ReturnType<typeof runAutoAcousticLoopbackProbe>> | null>(null);
 
@@ -539,6 +599,20 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
 
     setRunningAll(false);
     onToast(`All ${INITIAL_AUTO_TESTS.length} automated hardware tests completed. Buyer & Repair Verdict ready.`);
+  };
+
+  const runShopDealBreakers = async () => {
+    setRunningAll(true);
+    setSelectedCategory(null);
+    setFilter("all");
+    acousticCacheRef.current = null;
+    collectSystemIdentity().then(setIdentity).catch(() => {});
+    for (let i = 0; i < DEAL_BREAKER_IDS.length; i++) {
+      await runSingle(DEAL_BREAKER_IDS[i]);
+      setCompletedCount(i + 1);
+    }
+    setRunningAll(false);
+    onToast(`Shop Mode: ${DEAL_BREAKER_IDS.length} critical deal-breaker checks finished.`);
   };
 
   const resetAll = () => {
@@ -732,6 +806,13 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            className={shopMode ? "btn-primary" : "btn-secondary"}
+            onClick={() => setShopMode((s) => !s)}
+          >
+            <Store size={13} /> Shop Mode
+          </button>
+          <button
+            type="button"
             className="btn-secondary"
             onClick={() => {
               const next: RepairCurrency = currency === "USD" ? "PKR" : "USD";
@@ -763,6 +844,143 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
       </div>
 
       {/* Buyer Verdict & Repair Diagnosis Banner */}
+      {shopMode && (() => {
+        const askNum = Number(askingPrice.replace(/[^0-9.]/g, "")) || 0;
+        const avgDed = buyerVerdict ? Math.round((buyerVerdict.dedMin + buyerVerdict.dedMax) / 2) : 0;
+        const maxOffer = Math.max(0, askNum - avgDed);
+        const modelMatch = identity ? matchModelBaseline(identity.model, identity.cpu_brand) : null;
+        const warrantyInfo = getWarrantyLookupInfo(identity?.manufacturer ?? "");
+        const copyCounterSummary = () => {
+          const text = [
+            `Probiq Inspection — ${identity ? `${identity.manufacturer} ${identity.model}` : "Laptop"} (SN: ${identity?.serial_number || "N/A"})`,
+            `Verdict: ${buyerVerdict?.tier ?? "Pending"} (${stats.passed}P / ${stats.warning}W / ${stats.fail}F)`,
+            `Warranty Status: ${warrantyStatus}`,
+            buyerVerdict && buyerVerdict.dedMax > 0
+              ? `Repair Deduction (${currency}): ${formatRepairCost([buyerVerdict.dedMin, buyerVerdict.dedMax], currency)}`
+              : "Repair Deduction: None",
+            askNum > 0
+              ? `Asking: ${currency} ${askNum.toLocaleString()} -> Suggested Counter: ${currency} ${maxOffer.toLocaleString()}`
+              : "",
+          ]
+            .filter(Boolean)
+            .join("\n");
+          navigator.clipboard?.writeText(text).then(() => onToast("WhatsApp counter-offer summary copied!")).catch(() => {});
+        };
+        return (
+          <div
+            className="card p-4 space-y-3"
+            style={{ border: "1px solid var(--accent)", background: "rgba(37, 99, 235, 0.06)" }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-bold flex items-center gap-2">
+                  <Store size={15} color="var(--accent)" />
+                  Hafeez Center Shop Mode — 5-Minute Counter Inspection
+                </div>
+                <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  15 rapid deal-breaker checks (MDM lock, TBW, NAND surface, dGPU, USB-C PD, Thunderbolt &amp; CPU throttle) + live counter-offer math.
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  className="btn-primary py-1.5 px-3 text-xs"
+                  disabled={runningAll}
+                  onClick={runShopDealBreakers}
+                >
+                  <Play size={13} /> Run 15 Deal-Breakers (~20s)
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary py-1.5 px-3 text-xs"
+                  onClick={copyCounterSummary}
+                >
+                  <Copy size={13} /> Copy Counter Summary
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="p-3 rounded-lg space-y-1.5" style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}>
+                <div className="font-semibold">Asking Price -&gt; Counter Offer ({currency})</div>
+                <input
+                  type="text"
+                  value={askingPrice}
+                  onChange={(e) => setAskingPrice(e.target.value)}
+                  placeholder={currency === "PKR" ? "Asking price (e.g. 95000)" : "Asking price (e.g. 450)"}
+                  className="w-full px-2.5 py-1 rounded text-xs outline-none"
+                  style={{ background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+                />
+                <div className="font-mono-num" style={{ color: "var(--text-secondary)" }}>
+                  Est. Counter Offer:{" "}
+                  <strong style={{ color: askNum > 0 ? "var(--green)" : "var(--text-muted)" }}>
+                    {askNum > 0 ? `${currency} ${maxOffer.toLocaleString()}` : "Enter asking price"}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-lg space-y-1.5" style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}>
+                <div className="font-semibold flex items-center justify-between gap-2">
+                  <span>Live OEM Warranty &amp; Serial Lookup</span>
+                  <select
+                    value={warrantyStatus}
+                    onChange={(e) => setWarrantyStatus(e.target.value as "Unverified" | "Active" | "Expired")}
+                    className="px-1.5 py-0.5 rounded text-[11px] outline-none"
+                    style={{ background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+                  >
+                    <option value="Unverified">Unverified</option>
+                    <option value="Active">Active</option>
+                    <option value="Expired">Expired</option>
+                  </select>
+                </div>
+                <div className="flex items-center justify-between gap-2 font-mono-num">
+                  <span className="truncate">SN: {identity?.serial_number || "Detecting..."}</span>
+                  {identity?.serial_number && (
+                    <button
+                      type="button"
+                      className="btn-secondary py-0.5 px-2 text-[11px]"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(identity.serial_number ?? "");
+                        onToast("Serial copied for OEM warranty lookup");
+                      }}
+                    >
+                      <Copy size={11} /> Copy
+                    </button>
+                  )}
+                </div>
+                <a
+                  href={warrantyInfo.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] underline"
+                  style={{ color: "var(--accent)" }}
+                >
+                  <ExternalLink size={11} /> {warrantyInfo.label}
+                </a>
+              </div>
+
+              <div className="p-3 rounded-lg space-y-1" style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}>
+                <div className="font-semibold">Same-Model Trap Check</div>
+                {modelMatch ? (
+                  <>
+                    <div className="font-medium" style={{ color: "var(--accent)" }}>{modelMatch.label}</div>
+                    <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                      {modelMatch.typicalUsedPricePkr} · {modelMatch.oemChargerWattage}W OEM Brick
+                    </div>
+                    <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                      Watch: {modelMatch.knownTraps[0]}
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    {identity ? `${identity.manufacturer} ${identity.model}` : "Detecting model..."} — compare full specs in Benchmarks → Compare tab.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {buyerVerdict && (
         <div
           className="p-4 rounded-xl space-y-2.5"
@@ -1408,6 +1626,27 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
                   },
                 }));
                 onToast(`Manual ports check recorded: ${status.toUpperCase()}`);
+              }}
+            />
+          )}
+          {manualId === "touchscreen" && (
+            <TouchscreenTest
+              onComplete={(status, summary, details) => {
+                setManualResults((p) => ({
+                  ...p,
+                  manual_touchscreen: {
+                    id: "manual_touchscreen",
+                    name: "Touchscreen & Stylus Dead-Zones",
+                    category: "Input & External Ports",
+                    kind: "interactive",
+                    status,
+                    summary,
+                    details,
+                    notes: "",
+                    checked_at: new Date().toISOString(),
+                  },
+                }));
+                onToast(`Touchscreen/stylus check recorded: ${status.toUpperCase()}`);
               }}
             />
           )}

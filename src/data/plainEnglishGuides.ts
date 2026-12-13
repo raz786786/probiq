@@ -450,6 +450,50 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
     repairCostUsd: [0, 0],
     repairCostPkr: [0, 0],
   },
+  thunderbolt_tunneling: {
+    meaning:
+      "This USB-C port supports standard USB data/power, NOT real Thunderbolt or USB4 PCIe tunneling (very common on lookalike USB-C laptops).",
+    action:
+      "Do not pay extra for 'Thunderbolt 4' claims unless you see an active Thunderbolt/USB4 Host Router, or test with an actual eGPU/Thunderbolt dock.",
+    repairCostUsd: [0, 0],
+    repairCostPkr: [0, 0],
+  },
+  charger_emarker_audit: {
+    meaning:
+      "The laptop is drawing much lower power than expected for its GPU/class, pointing to a generic copy charger brick or a cheap USB-C cable missing a 100W eMarker chip.",
+    action:
+      "Ask for the heavy OEM adapter (e.g. 65W/135W/180W) and avoid lightweight generic bricks that overheat or cause battery drain while plugged in.",
+    fixSteps: [
+      "Test with seller's original heavy OEM brick & thick USB-C cable",
+      "Budget for OEM charger ($35–$90 / PKR 5.5k–16k)",
+    ],
+    repairCostUsd: [35, 90],
+    repairCostPkr: [5500, 16000],
+  },
+  ssd_surface_media_deep: {
+    meaning:
+      "The SSD logged real media errors or showed severe random read-latency stalls (>150 ms) — early warning of failing NAND flash even when TBW looks okay.",
+    action:
+      "TBW percentage alone misses dying flash cells. Back up data immediately and budget to replace the NVMe SSD before buying.",
+    repairCostUsd: [50, 120],
+    repairCostPkr: [10000, 22000],
+  },
+  stolen_lock_audit: {
+    meaning:
+      "The laptop is linked to a corporate/school MDM, Active Directory Domain, Autopilot tenant, or active Computrace service — wiping Windows could lock the laptop permanently.",
+    action:
+      "STOP: Never pay until the seller removes company MDM/Domain enrollment or clears Computrace in BIOS Security and shows a fresh Windows out-of-box setup.",
+    repairCostUsd: [100, 250],
+    repairCostPkr: [18000, 45000],
+  },
+  oem_driver_bios_audit: {
+    meaning:
+      "A core component (GPU/Wi-Fi/Storage) is using a broken/generic Microsoft Basic fallback driver, or the motherboard serial looks wiped (`Default string` / blank).",
+    action:
+      "Verify the bottom-case serial matches BIOS serial and install official OEM GPU/chipset drivers to confirm the hardware isn't dead underneath.",
+    repairCostUsd: [60, 200],
+    repairCostPkr: [12000, 40000],
+  },
 };
 
 export function getPlainEnglishGuide(id: string): PlainEnglishGuide {

@@ -156,6 +156,8 @@ pub struct SystemIdentity {
     pub host_name: String,
     pub manufacturer: String,
     pub model: String,
+    #[serde(default)]
+    pub serial_number: String,
     pub cpu_brand: String,
     pub total_memory_gb: f64,
     pub gpus: Vec<GpuInfo>,
@@ -304,6 +306,21 @@ pub struct AiReply {
     pub provider: String,
     pub model: String,
     pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CoreTempReading {
+    pub label: String,
+    pub temp_c: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CoreTempSpread {
+    pub min_c: Option<f32>,
+    pub max_c: Option<f32>,
+    pub delta_c: Option<f32>,
+    pub sensor_count: usize,
+    pub sensors: Vec<CoreTempReading>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -108,9 +108,9 @@ export default function PortsTest({ onComplete }: PortsTestProps) {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-semibold">Per-Port USB Speed Verifier (64 MB Incompressible)</div>
+            <div className="text-xs font-semibold">Per-Port USB Speed Verifier (64 MB Xorshift64* Payload)</div>
             <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-              Plug a fast USB 3.x/NVMe flash drive into each physical port to verify real throughput vs USB 2.0 (~35–45 MB/s) bottlenecks.
+              Writes/reads high-entropy uncompressible data and queries OS disk bus type. Tiers reflect throughput-inferred USB class (2.0 ~40 MB/s vs 3.x/USB4).
             </div>
           </div>
           <div className="flex items-center gap-2">

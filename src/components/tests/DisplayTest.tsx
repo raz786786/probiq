@@ -1,9 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Maximize2, Minimize2, X } from "lucide-react";
+import { Check, Clock, Maximize2, Minimize2, Sparkles, X } from "lucide-react";
 import type { TestStatus } from "../../types/hardware";
 
 interface DisplayTestProps {
   onComplete: (status: TestStatus, summary: string, details: string) => void;
+}
+
+const OLED_RECHECK_KEY = "probiq_oled_recheck_v1";
+
+interface OledRecheckLog {
+  timestamp: string;
+  flaggedZones: string[];
+}
+
+function loadOledRecheck(): OledRecheckLog | null {
+  try {
+    const raw = localStorage.getItem(OLED_RECHECK_KEY);
+    return raw ? (JSON.parse(raw) as OledRecheckLog) : null;
+  } catch {
+    return null;
+  }
 }
 
 const PATTERNS = [
@@ -40,6 +56,9 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
   const [patternIdx, setPatternIdx] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [flaggedZones, setFlaggedZones] = useState<string[]>([]);
+  const [sweepSecondsLeft, setSweepSecondsLeft] = useState(0);
+  const [sweepHue, setSweepHue] = useState(0);
+  const [recheckLog, setRecheckLog] = useState<OledRecheckLog | null>(() => loadOledRecheck());
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const infoText = `${window.screen.width}×${window.screen.height} · DPR ${window.devicePixelRatio.toFixed(2)} · ${window.screen.colorDepth}-bit`;
@@ -65,6 +84,15 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
+
+  useEffect(() => {
+    if (sweepSecondsLeft <= 0) return;
+    const t = setInterval(() => {
+      setSweepSecondsLeft((s) => (s <= 1 ? 0 : s - 1));
+      setSweepHue((h) => (h + 45) % 360);
+    }, 500);
+    return () => clearInterval(t);
+  }, [sweepSecondsLeft > 0]);
 
   const toggleFullscreen = async () => {
     try {
@@ -99,7 +127,10 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
         className="rounded-xl cursor-pointer relative overflow-hidden flex items-end justify-between p-4 select-none"
         style={{
           height: isFullscreen ? "100vh" : 260,
-          background: current.bg,
+          background:
+            sweepSecondsLeft > 0
+              ? `linear-gradient(${sweepHue}deg, #ffffff, #000000, #ff0000, #00ff00, #0000ff)`
+              : current.bg,
           border: "1px solid var(--border)",
         }}
       >
@@ -184,7 +215,65 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
+        <div className="space-y-2 p-3 rounded-xl" style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}>
+          <div className="text-xs font-semibold flex items-center gap-1.5">
+            <Sparkles size={13} color="var(--accent)" />
+            OLED Burn-In vs Image Retention Protocol (5% Gray + 24-Hour Re-Check)
+          </div>
+          <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+            1) Inspect <strong>5% Dark Gray (#0d0d0d)</strong> above. If a ghost logo/taskbar appears, run the 60s color-bar sweep, wait, or log a 24-hour re-check. Retention fades; true OLED burn-in stays permanent.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn-secondary py-1 px-2.5 text-xs"
+              onClick={() => {
+                setPatternIdx(5);
+                setSweepSecondsLeft((s) => (s > 0 ? 0 : 120));
+              }}
+            >
+              <Sparkles size={12} />{" "}
+              {sweepSecondsLeft > 0
+                ? `Stop Sweep (${Math.ceil(sweepSecondsLeft / 2)}s)`
+                : "Run 60s Pixel-Refresh Sweep"}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary py-1 px-2.5 text-xs"
+              onClick={() => {
+                const entry: OledRecheckLog = {
+                  timestamp: new Date().toISOString(),
+                  flaggedZones,
+                };
+                setRecheckLog(entry);
+                try {
+                  localStorage.setItem(OLED_RECHECK_KEY, JSON.stringify(entry));
+                } catch {
+                  // Ignore
+                }
+              }}
+            >
+              <Clock size={12} /> Log 5% Gray Baseline for 24h Re-Check
+            </button>
+          </div>
+          {recheckLog && (() => {
+            const hrs = Math.max(
+              0,
+              Math.round(((Date.now() - new Date(recheckLog.timestamp).getTime()) / 3600000) * 10) / 10
+            );
+            return (
+              <div className="text-[11px] font-mono-num" style={{ color: hrs >= 24 ? "var(--green)" : "var(--yellow)" }}>
+                Baseline logged {new Date(recheckLog.timestamp).toLocaleString()} ({hrs}h elapsed —{" "}
+                {hrs >= 24
+                  ? "24h window reached! Re-open 5% Dark Gray (#0d0d0d): if ghost remains, FAIL as permanent OLED burn-in."
+                  : "re-check after 24h to distinguish permanent burn-in from temporary retention."}
+                {recheckLog.flaggedZones.length > 0 ? ` · Zones: ${recheckLog.flaggedZones.join(", ")}` : ""})
+              </div>
+            );
+          })()}
+        </div>
+
+        <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
         <button
           className="btn-primary"
           style={{ background: "var(--green)" }}

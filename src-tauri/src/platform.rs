@@ -1,7 +1,7 @@
 use crate::models::{
-    BatteryHealth, ConnectivityProbeResult, CpuInfo, DiskInfo, GpuInfo, LiveTelemetry, MemoryInfo,
-    NetworkIfaceInfo, SensorInfo, StorageProbeResult, SystemIdentity, SystemOverview,
-    ThermalBurstResult,
+    BatteryHealth, ConnectivityProbeResult, CoreTempReading, CoreTempSpread, CpuInfo, DiskInfo,
+    GpuInfo, LiveTelemetry, MemoryInfo, NetworkIfaceInfo, SensorInfo, StorageProbeResult,
+    SystemIdentity, SystemOverview, ThermalBurstResult,
 };
 use chrono::Utc;
 use rayon::prelude::*;
@@ -807,6 +807,7 @@ pub fn collect_system_identity() -> SystemIdentity {
         .unwrap_or_else(|| "Unknown Processor".to_string());
 
     let (manufacturer, model) = detect_system_model();
+    let serial_number = detect_system_serial();
     let gpus = detect_gpus();
     let total_gb = (sys.total_memory() as f64) / 1024.0 / 1024.0 / 1024.0;
 
@@ -823,6 +824,7 @@ pub fn collect_system_identity() -> SystemIdentity {
         host_name: System::host_name().unwrap_or_else(|| "localhost".to_string()),
         manufacturer: manufacturer.clone(),
         model: model.clone(),
+        serial_number,
         cpu_brand: cpu_brand.clone(),
         total_memory_gb: (total_gb * 10.0).round() / 10.0,
         gpus,
@@ -830,6 +832,107 @@ pub fn collect_system_identity() -> SystemIdentity {
             "{} {} · {} · {:.1} GB RAM · {} {}",
             manufacturer, model, cpu_brand, total_gb, os_name, os_version
         ),
+    }
+}
+
+fn detect_system_serial() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        if let Ok(output) = Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                "(Get-CimInstance Win32_BIOS -ErrorAction SilentlyContinue).SerialNumber",
+            ])
+            .creation_flags(0x08000000)
+            .output()
+        {
+            if output.status.success() {
+                let s = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !s.is_empty() {
+                    return s;
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(s) = fs::read_to_string("/sys/devices/virtual/dmi/id/product_serial") {
+            let trimmed = s.trim().to_string();
+            if !trimmed.is_empty() {
+                return trimmed;
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(output) = Command::new("sh")
+            .args(["-c", "system_profiler SPHardwareDataType 2>/dev/null | awk '/Serial Number/{print $NF}'"])
+            .output()
+        {
+            if output.status.success() {
+                let s = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !s.is_empty() {
+                    return s;
+                }
+            }
+        }
+    }
+    String::new()
+}
+
+pub fn collect_core_temp_spread() -> CoreTempSpread {
+    let comps = Components::new_with_refreshed_list();
+    let mut sensors: Vec<CoreTempReading> = comps
+        .iter()
+        .filter_map(|c| {
+            let t = c.temperature()?;
+            if t > 5.0 && t < 125.0 {
+                let label = c.label().trim().to_string();
+                Some(CoreTempReading {
+                    label,
+                    temp_c: (t * 10.0).round() / 10.0,
+                })
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    // Prefer per-core / CPU thermal sensors if 2+ exist
+    let core_only: Vec<CoreTempReading> = sensors
+        .iter()
+        .filter(|s| {
+            let l = s.label.to_lowercase();
+            l.contains("core") || l.contains("cpu") || l.contains("tdie") || l.contains("package") || l.contains("ccd")
+        })
+        .cloned()
+        .collect();
+    if core_only.len() >= 2 {
+        sensors = core_only;
+    }
+
+    if sensors.is_empty() {
+        return CoreTempSpread {
+            min_c: None,
+            max_c: None,
+            delta_c: None,
+            sensor_count: 0,
+            sensors,
+        };
+    }
+
+    let min_c = sensors.iter().map(|s| s.temp_c).fold(f32::INFINITY, f32::min);
+    let max_c = sensors.iter().map(|s| s.temp_c).fold(f32::NEG_INFINITY, f32::max);
+    CoreTempSpread {
+        min_c: Some(min_c),
+        max_c: Some(max_c),
+        delta_c: Some(((max_c - min_c) * 10.0).round() / 10.0),
+        sensor_count: sensors.len(),
+        sensors: sensors.into_iter().take(16).collect(),
     }
 }
 

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for VitalEngine",
+  "description": "Default capabilities for Probiq",
   "windows": ["main"],
   "permissions": [
     "core:default",

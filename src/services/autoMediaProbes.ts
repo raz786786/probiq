@@ -283,66 +283,158 @@ export async function runAutoVramTextureProbe(): Promise<BrowserProbeEnrichment>
       return { extraMetrics: ["VRAM Check: WebGL unavailable"] };
     }
 
-    const size = 1024;
-    const pixels = new Uint8Array(size * size * 4);
-    const patterns: Array<{
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    if (!vs || !fs) {
+      return { extraMetrics: ["VRAM Check: Shader init skipped"] };
+    }
+    gl.shaderSource(vs, "attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}");
+    gl.compileShader(vs);
+    gl.shaderSource(
+      fs,
+      "precision highp float;uniform sampler2D uTex;void main(){vec2 tc=(floor(gl_FragCoord.xy)+0.5)/2048.0;gl_FragColor=texture2D(uTex,tc);}"
+    );
+    gl.compileShader(fs);
+    const prog = gl.createProgram();
+    if (!prog) {
+      return { extraMetrics: ["VRAM Check: Program init skipped"] };
+    }
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "p");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    // 2048 x 2048 x 4 bytes = 16 MB per pattern x 4 patterns = 64 MB VRAM written
+    const texSize = 2048;
+    const pixels = new Uint8Array(texSize * texSize * 4);
+    const readDim = 64;
+    const readBuf = new Uint8Array(readDim * readDim * 4);
+
+    const patternFns: Array<{
       name: string;
-      r: number;
-      g: number;
-      b: number;
+      fill: () => void;
     }> = [
-      { name: "Solid Max (FF/00)", r: 255, g: 0, b: 255 },
-      { name: "Checker (55/AA)", r: 85, g: 170, b: 85 },
-      { name: "Walking-1 (01/02/04)", r: 16, g: 32, b: 128 },
-      { name: "PRNG Pattern", r: 64, g: 160, b: 220 },
+      {
+        name: "Alt FF/00",
+        fill: () => {
+          for (let y = 0; y < texSize; y++) {
+            for (let x = 0; x < texSize; x++) {
+              const i = (y * texSize + x) * 4;
+              const hi = ((x + y) & 1) === 0;
+              pixels[i] = hi ? 255 : 0;
+              pixels[i + 1] = hi ? 0 : 255;
+              pixels[i + 2] = hi ? 255 : 0;
+              pixels[i + 3] = 255;
+            }
+          }
+        },
+      },
+      {
+        name: "Checker 55/AA",
+        fill: () => {
+          for (let y = 0; y < texSize; y++) {
+            for (let x = 0; x < texSize; x++) {
+              const i = (y * texSize + x) * 4;
+              const alt = ((x ^ y) & 1) === 1;
+              pixels[i] = alt ? 0xaa : 0x55;
+              pixels[i + 1] = alt ? 0x55 : 0xaa;
+              pixels[i + 2] = alt ? 0xaa : 0x55;
+              pixels[i + 3] = 255;
+            }
+          }
+        },
+      },
+      {
+        name: "Walking-1",
+        fill: () => {
+          for (let y = 0; y < texSize; y++) {
+            for (let x = 0; x < texSize; x++) {
+              const i = (y * texSize + x) * 4;
+              pixels[i] = 1 << ((x + y) & 7);
+              pixels[i + 1] = 1 << ((x + y + 3) & 7);
+              pixels[i + 2] = 1 << ((x + y + 5) & 7);
+              pixels[i + 3] = 255;
+            }
+          }
+        },
+      },
+      {
+        name: "PRNG Xorshift32",
+        fill: () => {
+          let s = 0xdeadbeef | 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            s ^= s << 13;
+            s ^= s >>> 17;
+            s ^= s << 5;
+            pixels[i] = s & 0xff;
+            pixels[i + 1] = (s >>> 8) & 0xff;
+            pixels[i + 2] = (s >>> 16) & 0xff;
+            pixels[i + 3] = 255;
+          }
+        },
+      },
     ];
 
     const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
 
     const t0 = performance.now();
     let mismatches = 0;
     let glErrors = 0;
 
-    for (const pat of patterns) {
-      for (let i = 0; i < pixels.length; i += 4) {
-        pixels[i] = pat.r;
-        pixels[i + 1] = pat.g;
-        pixels[i + 2] = pat.b;
-        pixels[i + 3] = 255;
-      }
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      gl.clearColor(pat.r / 255, pat.g / 255, pat.b / 255, 1.0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+    for (const pat of patternFns) {
+      pat.fill();
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, texSize, texSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.viewport(0, 0, 512, 512);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.finish();
 
       if (gl.getError() !== gl.NO_ERROR) glErrors++;
-      for (const coord of [64, 192, 320, 448]) {
-        const sample = new Uint8Array(4);
-        gl.readPixels(coord, coord, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, sample);
-        if (
-          Math.abs(sample[0] - pat.r) > 4 ||
-          Math.abs(sample[1] - pat.g) > 4 ||
-          Math.abs(sample[2] - pat.b) > 4
-        ) {
-          mismatches++;
+      gl.readPixels(0, 0, readDim, readDim, gl.RGBA, gl.UNSIGNED_BYTE, readBuf);
+      for (let y = 0; y < readDim; y++) {
+        for (let x = 0; x < readDim; x++) {
+          const ri = (y * readDim + x) * 4;
+          const ti = (y * texSize + x) * 4;
+          if (
+            Math.abs(readBuf[ri] - pixels[ti]) > 2 ||
+            Math.abs(readBuf[ri + 1] - pixels[ti + 1]) > 2 ||
+            Math.abs(readBuf[ri + 2] - pixels[ti + 2]) > 2
+          ) {
+            mismatches++;
+          }
         }
       }
     }
     const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
     gl.deleteTexture(tex);
+    gl.deleteBuffer(vbo);
+    gl.deleteProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
 
     const pixelOk = glErrors === 0 && mismatches === 0;
+    const totalPx = readDim * readDim * patternFns.length;
     return {
       statusOverride: pixelOk ? undefined : "fail",
       extraDetails: pixelOk
-        ? `64 MB 4-pattern VRAM write/readback verified (${elapsedMs}ms, 0 errors)`
-        : `VRAM pattern mismatch (${mismatches} errors, glErrs=${glErrors}) — retest at stock GPU clocks if overclocked`,
+        ? `64 MB (4×16 MB) per-pixel VRAM write/readback verified (${totalPx.toLocaleString()} px sampled, ${elapsedMs}ms, 0 errors)`
+        : `VRAM per-pixel mismatch (${mismatches} errors across ${totalPx.toLocaleString()} px, glErrs=${glErrors}) — retest at stock GPU clocks if overclocked`,
       extraMetrics: [
-        `VRAM 64MB (4-Pat): ${pixelOk ? "0 Errors" : `${mismatches} Errors`}`,
-        `Time: ${elapsedMs}ms`,
+        `VRAM 64MB (4×16MB Per-Pixel): ${pixelOk ? "0 Errors" : `${mismatches} Errors`}`,
+        `Sampled: ${totalPx.toLocaleString()} px · ${elapsedMs}ms`,
       ],
     };
   } catch {

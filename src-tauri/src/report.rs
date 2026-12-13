@@ -379,6 +379,7 @@ mod tests {
                 host_name: "LAPTOP-TEST".to_string(),
                 manufacturer: "Lenovo".to_string(),
                 model: "ThinkPad X1".to_string(),
+                serial_number: "PF-TEST-001".to_string(),
                 cpu_brand: "Intel Core Ultra 7".to_string(),
                 total_memory_gb: 32.0,
                 gpus: vec![GpuInfo {

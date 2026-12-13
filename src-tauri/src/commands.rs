@@ -4,9 +4,9 @@ use crate::diagnostics;
 use crate::hardware_tests;
 use crate::models::{
     AiConfig, AiMessage, AiReply, AutoHardwareTestResult, BatteryHealth, BenchmarkResult,
-    ConnectivityProbeResult, DiagnosticsReport, ExportReportResult, LaptopReport, LiveTelemetry,
-    PingResult, PortScanEntry, SpeedTestResult, StorageProbeResult, SystemIdentity, SystemOverview,
-    ThermalBurstResult, UtilityItem, UtilityRunResult,
+    ConnectivityProbeResult, CoreTempSpread, DiagnosticsReport, ExportReportResult, LaptopReport,
+    LiveTelemetry, PingResult, PortScanEntry, SpeedTestResult, StorageProbeResult, SystemIdentity,
+    SystemOverview, ThermalBurstResult, UtilityItem, UtilityRunResult,
 };
 use crate::network;
 use crate::platform;
@@ -26,6 +26,13 @@ pub async fn get_live_telemetry() -> Result<LiveTelemetry, String> {
     tokio::task::spawn_blocking(platform::collect_live_telemetry)
         .await
         .map_err(|e| format!("Live telemetry task failed: {}", e))
+}
+
+#[tauri::command]
+pub async fn get_core_temp_spread() -> Result<CoreTempSpread, String> {
+    tokio::task::spawn_blocking(platform::collect_core_temp_spread)
+        .await
+        .map_err(|e| format!("Core temp spread task failed: {}", e))
 }
 
 #[tauri::command]

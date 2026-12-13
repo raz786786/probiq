@@ -396,14 +396,15 @@ pub fn run_ssd_slc_cliff_test(size_gb: u32) -> Result<BenchmarkResult, String> {
         Utc::now().timestamp_nanos_opt().unwrap_or(0)
     ));
 
-    // Incompressible mixed pattern so SSD controllers cannot trivially zero-compress
+    // Incompressible xorshift64* PRNG payload so SSD controllers cannot compress it
     let mut payload = vec![0u8; chunk_bytes];
     let mut rng = 0x9E37_79B9_7F4A_7C15u64;
     for b in payload.chunks_exact_mut(8) {
-        rng ^= rng << 13;
-        rng ^= rng >> 7;
-        rng ^= rng << 17;
-        b.copy_from_slice(&rng.to_le_bytes());
+        rng ^= rng >> 12;
+        rng ^= rng << 25;
+        rng ^= rng >> 27;
+        let word = rng.wrapping_mul(0x2545_F491_4F6C_DD1D);
+        b.copy_from_slice(&word.to_le_bytes());
     }
 
     let mut chunk_speeds = Vec::with_capacity(total_chunks);
@@ -495,9 +496,15 @@ pub fn run_usb_port_speed_test(mount_path: String) -> Result<BenchmarkResult, St
         "probiq_usb_probe_{}.bin",
         Utc::now().timestamp_nanos_opt().unwrap_or(0)
     ));
-    let payload: Vec<u8> = (0..size_bytes)
-        .map(|i| ((i.wrapping_mul(37) ^ (i >> 4)) & 0xFF) as u8)
-        .collect();
+    let mut payload = vec![0u8; size_bytes];
+    let mut rng = 0xD1B5_4A32_D192_ED03u64;
+    for b in payload.chunks_exact_mut(8) {
+        rng ^= rng >> 12;
+        rng ^= rng << 25;
+        rng ^= rng >> 27;
+        let word = rng.wrapping_mul(0x2545_F491_4F6C_DD1D);
+        b.copy_from_slice(&word.to_le_bytes());
+    }
 
     let res: Result<(f64, f64), String> = (|| {
         let w0 = Instant::now();
@@ -520,17 +527,18 @@ pub fn run_usb_port_speed_test(mount_path: String) -> Result<BenchmarkResult, St
     let _ = fs::remove_file(&temp_path);
     let (write_mbs, read_mbs) = res?;
 
+    let bus_note = detect_drive_bus_info(trimmed);
     let peak = write_mbs.max(read_mbs);
-    let tier = if peak >= 950.0 {
-        "USB4 / TB / Gen2x2 (20-40 Gbps)"
+    let inferred = if peak >= 950.0 {
+        "Throughput-Inferred: USB4 / TB / Gen2x2 class (20-40 Gbps)"
     } else if peak >= 420.0 {
-        "USB 3.2 Gen2 (10 Gbps)"
+        "Throughput-Inferred: USB 3.2 Gen2 class (10 Gbps)"
     } else if peak >= 60.0 {
-        "USB 3.0 / 3.2 Gen1 (5 Gbps)"
+        "Throughput-Inferred: USB 3.0 / 3.2 Gen1 class (5 Gbps)"
     } else {
-        "USB 2.0 Speed (480 Mbps Cap)"
-    }
-    .to_string();
+        "Throughput-Inferred: USB 2.0 / Slow Flash Cap"
+    };
+    let tier = format!("{} [Bus: {}]", inferred, bus_note);
 
     let score = ((peak / 1000.0 * 80_000.0).round() as u32).clamp(2000, 100_000);
     Ok(BenchmarkResult {
@@ -552,8 +560,46 @@ pub fn run_usb_port_speed_test(mount_path: String) -> Result<BenchmarkResult, St
                 value: (write_mbs * 10.0).round() / 10.0,
                 unit: "MB/s".to_string(),
             },
+            BenchmarkMetric {
+                name: "OS Bus Type".to_string(),
+                value: if bus_note.to_uppercase().contains("USB") { 1.0 } else { 0.0 },
+                unit: bus_note,
+            },
         ],
     })
+}
+
+fn detect_drive_bus_info(path_str: &str) -> String {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        if let Some(letter) = path_str
+            .chars()
+            .next()
+            .filter(|c| c.is_ascii_alphabetic())
+            .map(|c| c.to_ascii_uppercase())
+        {
+            let ps = format!(
+                "$d = Get-Partition -DriveLetter '{}' -ErrorAction SilentlyContinue | Get-Disk -ErrorAction SilentlyContinue | Select-Object -First 1 BusType,FriendlyName; if ($d) {{ \"$($d.BusType) ($($d.FriendlyName))\" }}",
+                letter
+            );
+            if let Ok(out) = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
+                .creation_flags(0x08000000)
+                .output()
+            {
+                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !text.is_empty() {
+                    return text;
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = path_str;
+    }
+    "Bus speed not exposed by OS".to_string()
 }
 
 pub fn start_cpu_stress(state: &StressState, duration_secs: u64) -> bool {
@@ -567,7 +613,7 @@ pub fn start_cpu_stress(state: &StressState, duration_secs: u64) -> bool {
 
     let flag = state.running.clone();
     let thermal_flag = state.running.clone();
-    let clamped_secs = duration_secs.clamp(5, 300);
+    let clamped_secs = duration_secs.clamp(5, 600);
 
     // Independent Rust thermal safety watchdog across CPU + GPU sensors (>= 95C hard stop)
     std::thread::spawn(move || {

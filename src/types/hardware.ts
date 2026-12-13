@@ -150,6 +150,7 @@ export interface SystemIdentity {
   host_name: string;
   manufacturer: string;
   model: string;
+  serial_number?: string;
   cpu_brand: string;
   total_memory_gb: number;
   gpus: GpuInfo[];
@@ -281,6 +282,19 @@ export interface AiReply {
   provider: string;
   model: string;
   content: string;
+}
+
+export interface CoreTempReading {
+  label: string;
+  temp_c: number;
+}
+
+export interface CoreTempSpread {
+  min_c: number | null;
+  max_c: number | null;
+  delta_c: number | null;
+  sensor_count: number;
+  sensors: CoreTempReading[];
 }
 
 export interface AutoHardwareTestResult {

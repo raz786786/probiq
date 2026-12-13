@@ -20,6 +20,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_system_overview,
             commands::get_live_telemetry,
+            commands::get_core_temp_spread,
             commands::get_battery_health,
             commands::run_storage_quick_probe,
             commands::run_thermal_burst_probe,

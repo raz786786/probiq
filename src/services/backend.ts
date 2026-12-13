@@ -8,6 +8,7 @@ import type {
   BatteryHealth,
   BenchmarkResult,
   ConnectivityProbeResult,
+  CoreTempSpread,
   DiagnosticsReport,
   ExportReportResult,
   LaptopReport,
@@ -132,6 +133,24 @@ export async function getBatteryHealth(): Promise<BatteryHealth> {
   return invoke<BatteryHealth>("get_battery_health");
 }
 
+export async function getCoreTempSpread(): Promise<CoreTempSpread> {
+  if (!isTauriRuntime()) {
+    return {
+      min_c: 54.0,
+      max_c: 61.5,
+      delta_c: 7.5,
+      sensor_count: 4,
+      sensors: [
+        { label: "Core 0", temp_c: 54.0 },
+        { label: "Core 1", temp_c: 58.2 },
+        { label: "Core 2", temp_c: 61.5 },
+        { label: "Core 3", temp_c: 56.0 },
+      ],
+    };
+  }
+  return invoke<CoreTempSpread>("get_core_temp_spread");
+}
+
 export async function runStorageQuickProbe(): Promise<StorageProbeResult> {
   if (!isTauriRuntime()) {
     return {
@@ -192,6 +211,7 @@ export async function collectSystemIdentity(): Promise<SystemIdentity> {
       host_name: "probiq-preview",
       manufacturer: "Preview Laptop",
       model: "Probiq Reference",
+      serial_number: "PRV-0001-DEMO",
       cpu_brand: previewOverview.cpu.brand,
       total_memory_gb: 16,
       gpus: previewOverview.gpus,
