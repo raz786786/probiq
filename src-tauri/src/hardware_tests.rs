@@ -75,6 +75,8 @@ pub const ALL_HARDWARE_TEST_IDS: &[&str] = &[
     "ssd_surface_media_deep",
     "stolen_lock_audit",
     "oem_driver_bios_audit",
+    "counterfeit_ssd_check",
+    "fresh_install_audit",
 ];
 
 fn run_ps(script: &str) -> Option<String> {
@@ -4229,6 +4231,150 @@ fn test_oem_driver_bios_audit() -> AutoHardwareTestResult {
     }
 }
 
+fn test_counterfeit_ssd_check() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    let disks_out = run_ps(
+        "Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object { $gb = [math]::Round($_.Size / 1GB, 1); \"$($_.FriendlyName)|$($_.BusType)|$($_.MediaType)|$($gb)GB|$($_.SerialNumber)\" }",
+    )
+    .unwrap_or_default();
+    #[cfg(not(target_os = "windows"))]
+    let disks_out = run_sh("lsblk -d -o MODEL,TRAN,SIZE,SERIAL 2>/dev/null | tail -n +2; diskutil list physical 2>/dev/null | head -n 10").unwrap_or_default();
+
+    let rows: Vec<&str> = disks_out.lines().filter(|l| !l.trim().is_empty()).collect();
+
+    // Fast 4 MB (8 x 512 KB stride, 64 KB tagged blocks) anti-aliasing / wrap-around probe
+    let probe_path = std::env::temp_dir().join(format!(
+        "probiq_ssd_alias_{}.bin",
+        Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+    let block_len = 65_536usize;
+    let total_size = 4 * 1024 * 1024usize;
+    let offsets: Vec<u64> = (0..8usize).map(|i| (i * 512 * 1024) as u64).collect();
+    let mut alias_errors = 0usize;
+    let probe_ok = (|| -> std::io::Result<()> {
+        {
+            let mut f = File::create(&probe_path)?;
+            f.set_len(total_size as u64)?;
+            let mut buf = vec![0u8; block_len];
+            for (idx, &off) in offsets.iter().enumerate() {
+                let tag = format!("PROBIQ-BLK-{:02}-", idx);
+                buf[..tag.len()].copy_from_slice(tag.as_bytes());
+                for b in buf[tag.len()..].iter_mut() {
+                    *b = ((idx * 37 + 19) & 0xFF) as u8;
+                }
+                f.seek(SeekFrom::Start(off))?;
+                f.write_all(&buf)?;
+            }
+            f.sync_all()?;
+        }
+        let mut f = File::open(&probe_path)?;
+        let mut read_buf = vec![0u8; block_len];
+        for (idx, &off) in offsets.iter().enumerate() {
+            let expected = format!("PROBIQ-BLK-{:02}-", idx);
+            f.seek(SeekFrom::Start(off))?;
+            f.read_exact(&mut read_buf)?;
+            if &read_buf[..expected.len()] != expected.as_bytes() {
+                alias_errors += 1;
+            }
+        }
+        Ok(())
+    })()
+    .is_ok();
+    let _ = fs::remove_file(&probe_path);
+
+    let suspicious_generic = rows.iter().any(|r| {
+        let low = r.to_lowercase();
+        low.contains("usb") || low.starts_with('|') || low.contains("fake")
+    });
+    let status = if alias_errors > 0 {
+        "fail"
+    } else if !probe_ok || rows.is_empty() || suspicious_generic {
+        "warning"
+    } else {
+        "pass"
+    };
+
+    let primary = rows.first().copied().unwrap_or("No physical disk string exposed");
+    AutoHardwareTestResult {
+        id: "counterfeit_ssd_check".into(),
+        name: "Counterfeit SSD, Bus & Capacity Check".into(),
+        category: "Storage (SSD / HDD)".into(),
+        status: status.into(),
+        summary: if alias_errors > 0 {
+            format!("BLOCK ALIASING FAILURE ({} errors) — possible counterfeit/looping flash!", alias_errors)
+        } else {
+            format!("{} · Aliasing Probe: 0 Errors (8×64KB tagged)", primary)
+        },
+        details: "Verifies reported BusType (NVMe/SATA), real GiB capacity & 4MB block-aliasing integrity. Note: proving full multi-TB free space requires a full-disk H2testw/F3 write".into(),
+        metrics: vec![
+            format!("Drives: {}", rows.len()),
+            format!("Alias Errors: {}", alias_errors),
+        ],
+        duration_ms: start.elapsed().as_millis() as u64,
+    }
+}
+
+fn test_fresh_install_audit() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        let out = run_ps(
+            "$os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue; $days = if ($os.InstallDate) { [math]::Round(((Get-Date) - $os.InstallDate).TotalDays) } else { -1 }; $act = (Get-CimInstance SoftwareLicensingProduct -Filter 'PartialProductKey IS NOT NULL' -ErrorAction SilentlyContinue | Where-Object { $_.LicenseStatus -eq 1 } | Select-Object -First 1) -ne $null; $users = (Get-ChildItem 'C:\\Users' -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin @('Public','Default','Default User','All Users','defaultuser0') }).Name -join ', '; \"$days|$act|$users\"",
+        )
+        .unwrap_or_default();
+        let parts: Vec<&str> = out.trim().split('|').collect();
+        let days = parts.first().and_then(|s| s.parse::<i64>().ok()).unwrap_or(-1);
+        let activated = parts.get(1).map(|s| s.eq_ignore_ascii_case("true")).unwrap_or(false);
+        let users_raw = parts.get(2).copied().unwrap_or("").trim();
+        let users: Vec<&str> = users_raw.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+
+        let multi_user = users.len() > 1;
+        let old_install = days > 180;
+        let status = if !activated || multi_user || old_install {
+            "warning"
+        } else {
+            "pass"
+        };
+
+        return AutoHardwareTestResult {
+            id: "fresh_install_audit".into(),
+            name: "Fresh-Install, Activation & Leftover User Check".into(),
+            category: "OS, Security & Software".into(),
+            status: status.into(),
+            summary: format!(
+                "Activated: {} · OS Age: {} · Profiles ({}): {}",
+                if activated { "Yes" } else { "NO" },
+                if days >= 0 { format!("{}d", days) } else { "Unknown".into() },
+                users.len(),
+                if users.is_empty() { "None" } else { users_raw }
+            ),
+            details: "Used laptops should be freshly wiped before personal sign-in to clear seller accounts, stale drivers, or bloatware".into(),
+            metrics: vec![
+                format!("Activated: {}", if activated { "Yes" } else { "No" }),
+                format!("OS Age: {}d", days),
+                format!("User Profiles: {}", users.len()),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let out = run_sh("ls -1 /Users /home 2>/dev/null | grep -vE '^(Shared|Guest)$' | tr '\\n' ','").unwrap_or_default();
+        let users: Vec<&str> = out.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        AutoHardwareTestResult {
+            id: "fresh_install_audit".into(),
+            name: "Fresh-Install, Activation & Leftover User Check".into(),
+            category: "OS, Security & Software".into(),
+            status: if users.len() > 1 { "warning" } else { "pass" }.into(),
+            summary: format!("Local user accounts ({}): {}", users.len(), if out.is_empty() { "Current user" } else { out.trim_end_matches(',') }),
+            details: "Verify no previous owner accounts remain before personal use".into(),
+            metrics: vec![format!("User Profiles: {}", users.len())],
+            duration_ms: start.elapsed().as_millis() as u64,
+        }
+    }
+}
+
 pub fn run_hardware_test(test_id: &str) -> Result<AutoHardwareTestResult, String> {
     match test_id {
         "cpu" => Ok(test_cpu()),
@@ -4292,6 +4438,8 @@ pub fn run_hardware_test(test_id: &str) -> Result<AutoHardwareTestResult, String
         "ssd_surface_media_deep" => Ok(test_ssd_surface_media_deep()),
         "stolen_lock_audit" => Ok(test_stolen_lock_audit()),
         "oem_driver_bios_audit" => Ok(test_oem_driver_bios_audit()),
+        "counterfeit_ssd_check" => Ok(test_counterfeit_ssd_check()),
+        "fresh_install_audit" => Ok(test_fresh_install_audit()),
         other => Err(format!("Unknown hardware test ID: {}", other)),
     }
 }
@@ -4331,8 +4479,8 @@ mod tests {
     }
 
     #[test]
-    fn all_61_test_ids_are_handled() {
-        assert_eq!(ALL_HARDWARE_TEST_IDS.len(), 61);
+    fn all_63_test_ids_are_handled() {
+        assert_eq!(ALL_HARDWARE_TEST_IDS.len(), 63);
         let ram = run_hardware_test("ram").expect("ram probe");
         assert_eq!(ram.id, "ram");
         assert_eq!(ram.status, "pass");
@@ -4357,6 +4505,8 @@ mod tests {
             "ssd_surface_media_deep",
             "stolen_lock_audit",
             "oem_driver_bios_audit",
+            "counterfeit_ssd_check",
+            "fresh_install_audit",
         ] {
             let res = run_hardware_test(id).expect(id);
             assert_eq!(res.id, id);

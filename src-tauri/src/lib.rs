@@ -52,6 +52,7 @@ pub fn run() {
             commands::send_ai_message,
             commands::run_hardware_test,
             commands::run_all_hardware_tests,
+            commands::launch_builtin_diag,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Probiq");

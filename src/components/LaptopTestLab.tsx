@@ -6,6 +6,7 @@ import {
   Bluetooth,
   Camera,
   CheckCircle2,
+  ClipboardCheck,
   Copy,
   Cpu,
   ExternalLink,
@@ -57,6 +58,7 @@ import type {
   TestStatus,
 } from "../types/hardware";
 import StatusBadge from "./StatusBadge";
+import BuyerToolkit from "./BuyerToolkit";
 import AudioTest from "./tests/AudioTest";
 import DisplayTest from "./tests/DisplayTest";
 import FanNoiseTest from "./tests/FanNoiseTest";
@@ -118,6 +120,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "ntfs_fs_health", name: "NTFS File System & Dirty Volume Check", category: "Storage (SSD / HDD)", status: "pending", summary: "Checks Event 55/98 FS corruption & dirty volume bit", details: "", metrics: [], notes: "", checked_at: null },
   { id: "ssd_tbw_endurance", name: "SSD Endurance (Wear %) & SMART Swap Check", category: "Storage (SSD / HDD)", status: "pending", summary: "Wear %, Power-On Hours vs battery cycles & media errors", details: "", metrics: [], notes: "", checked_at: null },
   { id: "ssd_surface_media_deep", name: "SSD Surface Latency & Media Errors", category: "Storage (SSD / HDD)", status: "pending", summary: "SMART media_errors + 32-sector random 4K read latency probe", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "counterfeit_ssd_check", name: "Counterfeit SSD, Bus & Capacity Check", category: "Storage (SSD / HDD)", status: "pending", summary: "Verifies NVMe/SATA bus, real capacity & 4 MB aliasing integrity", details: "", metrics: [], notes: "", checked_at: null },
   // 4. Graphics (GPU)
   { id: "gpu", name: "GPU & WebGL Acceleration", category: "Graphics (GPU)", status: "pending", summary: "OS GPU driver health + automated WebGL shader check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "gpu_basic_driver", name: "GPU Driver Binding & SUBSYS Check", category: "Graphics (GPU)", status: "pending", summary: "Catches Microsoft Basic Display & SUBSYS_00000000 dead dGPU", details: "", metrics: [], notes: "", checked_at: null },
@@ -168,6 +171,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "biometrics", name: "Fingerprint & Biometrics Sensor", category: "OS, Security & Software", status: "pending", summary: "Checks fingerprint / IR biometric controller health", details: "", metrics: [], notes: "", checked_at: null },
   { id: "bitlocker_mdm", name: "MDM Corporate Lock & Encryption", category: "OS, Security & Software", status: "pending", summary: "Checks AzureAD/Domain/MDM enrollment & BitLocker/LUKS", details: "", metrics: [], notes: "", checked_at: null },
   { id: "stolen_lock_audit", name: "Stolen / Corporate Lock & Autopilot Audit", category: "OS, Security & Software", status: "pending", summary: "Unified Autopilot, Domain, BitLocker & Computrace buyer lock check", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "fresh_install_audit", name: "Fresh-Install, Activation & Leftover User Check", category: "OS, Security & Software", status: "pending", summary: "Checks Windows activation, OS age & previous-owner user profiles", details: "", metrics: [], notes: "", checked_at: null },
   { id: "secure_boot", name: "UEFI Secure Boot & OS Mode", category: "OS, Security & Software", status: "pending", summary: "UEFI Secure Boot state & OS edition check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "os_activation", name: "OS License & KMS Scam Check", category: "OS, Security & Software", status: "pending", summary: "Verifies genuine OEM/Retail OS vs KMS volume crack", details: "", metrics: [], notes: "", checked_at: null },
   { id: "boot_security_tamper", name: "OS Security & TestSigning Tamper Check", category: "OS, Security & Software", status: "pending", summary: "Checks Real-Time AV, unsigned TestSigning & hosts file", details: "", metrics: [], notes: "", checked_at: null },
@@ -222,6 +226,8 @@ const REPAIR_HINTS: Record<string, string> = {
   ssd_surface_media_deep: "SSD media errors or >150ms NAND latency stalls detected — replace SSD before buying.",
   stolen_lock_audit: "MDM/Autopilot or Computrace lock flag — DO NOT PAY until seller proves clean unenrollment.",
   oem_driver_bios_audit: "Blank/generic SMBIOS serial or Microsoft Basic fallback driver — inspect for swapped board or dead chip.",
+  counterfeit_ssd_check: "SSD bus mismatch or aliasing error — inspect for SATA-instead-of-NVMe or counterfeit drive.",
+  fresh_install_audit: "Leftover seller user profiles, old install, or unactivated Windows — wipe and clean-install OS.",
 };
 
 const DEAL_BREAKER_IDS = [
@@ -329,6 +335,8 @@ const ICON_MAP: Record<string, typeof Cpu> = {
   ssd_surface_media_deep: HardDrive,
   stolen_lock_audit: ShieldAlert,
   oem_driver_bios_audit: ShieldCheck,
+  counterfeit_ssd_check: HardDrive,
+  fresh_install_audit: ShieldCheck,
 };
 
 const LAB_STORAGE_KEY = "probiq_last_hardware_lab_v1";
@@ -416,7 +424,7 @@ function loadSavedLab(): {
 
 export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
   const initialLab = useMemo(() => loadSavedLab(), []);
-  const [mode, setMode] = useState<"auto" | "manual">("auto");
+  const [mode, setMode] = useState<"auto" | "manual" | "buyer">("auto");
   const [tests, setTests] = useState<AutoRowState[]>(initialLab.tests);
   const [runningAll, setRunningAll] = useState(false);
   const [completedCount, setCompletedCount] = useState(0);
@@ -1047,12 +1055,18 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
       {/* Mode & Progress Strip */}
       <div className="card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               className={mode === "auto" ? "btn-primary" : "btn-secondary"}
               onClick={() => setMode("auto")}
             >
               <Cpu size={14} /> Automated Ledger ({tests.length})
+            </button>
+            <button
+              className={mode === "buyer" ? "btn-primary" : "btn-secondary"}
+              onClick={() => setMode("buyer")}
+            >
+              <ClipboardCheck size={14} /> Buyer Toolkit (5 Reddit Checks)
             </button>
             <button
               className={mode === "manual" ? "btn-primary" : "btn-secondary"}
@@ -1202,7 +1216,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
       )}
 
       {/* Diagnostic Ledger Table */}
-      {mode === "auto" ? (
+      {mode === "auto" && (
         <>
           <div className="card overflow-hidden">
             <div className="overflow-x-auto">
@@ -1415,7 +1429,20 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
             />
           </div>
         </>
-      ) : (
+      )}
+
+      {mode === "buyer" && (
+        <BuyerToolkit
+          identity={identity}
+          testStatuses={Object.fromEntries(
+            tests.map((t) => [t.id, { status: t.status, summary: t.summary, details: t.details }])
+          )}
+          onRunProbe={runSingle}
+          onToast={onToast}
+        />
+      )}
+
+      {mode === "manual" && (
         <div className="card p-6 space-y-5">
           <div
             className="p-3 rounded-lg text-xs"

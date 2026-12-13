@@ -494,6 +494,22 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
     repairCostUsd: [60, 200],
     repairCostPkr: [12000, 40000],
   },
+  counterfeit_ssd_check: {
+    meaning:
+      "The storage bus (NVMe vs SATA) looks suspicious, no physical drive metadata was found, or the write/read aliasing check failed — risk of a swapped or fake flash drive.",
+    action:
+      "Check whether the seller advertised an NVMe SSD vs slower SATA SSD and inspect the drive brand/capacity carefully (run full H2testw/F3 on suspect drives).",
+    repairCostUsd: [50, 120],
+    repairCostPkr: [10000, 22000],
+  },
+  fresh_install_audit: {
+    meaning:
+      "Windows is not activated, the installation is old (>180 days), or previous owner user folders remain on the drive.",
+    action:
+      "Ask if a genuine Windows key is tied to the motherboard, then wipe all partitions and do a clean Windows install before signing in.",
+    repairCostUsd: [0, 30],
+    repairCostPkr: [0, 4000],
+  },
 };
 
 export function getPlainEnglishGuide(id: string): PlainEnglishGuide {

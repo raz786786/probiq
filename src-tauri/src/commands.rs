@@ -242,3 +242,30 @@ pub async fn run_all_hardware_tests() -> Result<Vec<AutoHardwareTestResult>, Str
         .await
         .map_err(|e| format!("Hardware test suite failed: {}", e))
 }
+
+#[tauri::command]
+pub fn launch_builtin_diag(tool: String) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        match tool.as_str() {
+            "msinfo32" => {
+                std::process::Command::new("msinfo32.exe")
+                    .spawn()
+                    .map_err(|e| format!("Failed to launch msinfo32: {}", e))?;
+                Ok("Launched Windows System Information (msinfo32)".into())
+            }
+            "mdsched" => {
+                std::process::Command::new("mdsched.exe")
+                    .spawn()
+                    .map_err(|e| format!("Failed to launch mdsched: {}", e))?;
+                Ok("Launched Windows Memory Diagnostic (mdsched)".into())
+            }
+            _ => Err("Unsupported built-in diagnostic tool".into()),
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = tool;
+        Err("Windows msinfo32/mdsched launcher is only available on Windows".into())
+    }
+}

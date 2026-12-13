@@ -616,3 +616,10 @@ export async function runAllHardwareTests(): Promise<AutoHardwareTestResult[]> {
   if (!isTauriRuntime()) return [];
   return invoke<AutoHardwareTestResult[]>("run_all_hardware_tests");
 }
+
+export async function launchBuiltinDiag(tool: "msinfo32" | "mdsched"): Promise<string> {
+  if (!isTauriRuntime()) {
+    return `Preview mode: run \`${tool}\` directly on Windows.`;
+  }
+  return invoke<string>("launch_builtin_diag", { tool });
+}
