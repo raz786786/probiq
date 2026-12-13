@@ -50,7 +50,7 @@ interface GpuAdapterInfo {
   renderer: string;
 }
 
-const BENCHMARK_STORAGE_KEY = "vitalengine_last_benchmarks_v1";
+const BENCHMARK_STORAGE_KEY = "probiq_last_benchmarks_v1";
 
 function loadSavedBenchmarks(): {
   latest: Record<string, BenchmarkResult>;
@@ -100,9 +100,10 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
 
   // Stress test state
   const [stressActive, setStressActive] = useState(false);
+  const [combinedPowerMode, setCombinedPowerMode] = useState(true);
   const [stressDuration, setStressDuration] = useState(20);
   const [stressPoints, setStressPoints] = useState<
-    { time: string; cpu: number; temp: number | null }[]
+    { time: string; cpu: number; temp: number | null; battery: number | null }[]
   >([]);
 
   const refreshHistory = async () => {
@@ -133,6 +134,45 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
   }, [latest, gpuInfo]);
 
   useEffect(() => {
+    if (!stressActive || !combinedPowerMode) return;
+    let raf = 0;
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const gl = canvas.getContext("webgl2", { powerPreference: "high-performance" }) || canvas.getContext("webgl");
+    if (gl) {
+      const vs = gl.createShader(gl.VERTEX_SHADER)!;
+      gl.shaderSource(vs, "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}");
+      gl.compileShader(vs);
+      const fs = gl.createShader(gl.FRAGMENT_SHADER)!;
+      gl.shaderSource(fs, "precision mediump float;uniform float u;void main(){vec2 uv=gl_FragCoord.xy/512.0;float v=0.0;for(int i=0;i<64;i++){v+=sin(uv.x*float(i+1)+u)*cos(uv.y*float(i+1)-u);}gl_FragColor=vec4(fract(v),fract(v*0.5),0.7,1.0);}");
+      gl.compileShader(fs);
+      const prog = gl.createProgram()!;
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, "p");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const uLoc = gl.getUniformLocation(prog, "u");
+      let f = 0;
+      const tick = () => {
+        if (!stressActive) return;
+        gl.uniform1f(uLoc, f++ * 0.05);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.finish();
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }
+    return () => cancelAnimationFrame(raf);
+  }, [stressActive, combinedPowerMode]);
+
+  useEffect(() => {
     if (!stressActive) return;
     const poll = setInterval(async () => {
       try {
@@ -150,18 +190,25 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
             }),
             cpu: Number(snap.cpu_usage_percent.toFixed(1)),
             temp: snap.max_temp_c,
+            battery: snap.battery_percent,
           },
         ]);
+        if (snap.max_temp_c != null && snap.max_temp_c >= 95) {
+          await stopCpuStress();
+          setStressActive(false);
+          onToast(`Thermal safety auto-stop triggered at ${snap.max_temp_c.toFixed(1)}°C (>= 95°C limit).`);
+          return;
+        }
         if (!active) {
           setStressActive(false);
-          onToast("CPU stress test completed.");
+          onToast(combinedPowerMode ? "Combined CPU+GPU Power stress test completed." : "CPU stress test completed.");
         }
       } catch {
         // Ignore
       }
     }, 1000);
     return () => clearInterval(poll);
-  }, [stressActive, onToast]);
+  }, [stressActive, combinedPowerMode, onToast]);
 
   const runGpuWebBenchmark = async (): Promise<BenchmarkResult> => {
     const start = performance.now();
@@ -498,12 +545,21 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
         <div className="card p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="font-semibold text-base">Multi-Core CPU Thermal Stress Test</h2>
+              <h2 className="font-semibold text-base">
+                {combinedPowerMode ? "Combined CPU + GPU Power Stress Test" : "Multi-Core CPU Thermal Stress Test"}
+              </h2>
               <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                Saturates all CPU threads using Rayon to verify cooling stability and throttling behavior.
+                Saturates CPU + GPU simultaneously to expose weak power bricks, VRM throttling, or cooling faults. Auto-stops at 95°C.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                disabled={stressActive}
+                className={combinedPowerMode ? "btn-primary" : "btn-secondary"}
+                onClick={() => setCombinedPowerMode((v) => !v)}
+              >
+                {combinedPowerMode ? "CPU + GPU Power Mode" : "CPU Only Mode"}
+              </button>
               {[15, 30, 60].map((sec) => (
                 <button
                   key={sec}

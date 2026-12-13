@@ -8,10 +8,12 @@ interface TouchpadTestProps {
 
 export default function TouchpadTest({ onComplete }: TouchpadTestProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastPosRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const [leftClicks, setLeftClicks] = useState(0);
   const [rightClicks, setRightClicks] = useState(0);
   const [middleClicks, setMiddleClicks] = useState(0);
   const [scrollEvents, setScrollEvents] = useState(0);
+  const [pinchEvents, setPinchEvents] = useState(0);
   const [moveEvents, setMoveEvents] = useState(0);
 
   const drawPoint = (clientX: number, clientY: number) => {
@@ -22,17 +24,32 @@ export default function TouchpadTest({ onComplete }: TouchpadTestProps) {
     const y = ((clientY - rect.top) / rect.height) * canvas.height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.fillStyle = "#3b82f6";
-    ctx.beginPath();
-    ctx.arc(x, y, 4, 0, Math.PI * 2);
-    ctx.fill();
+    const now = performance.now();
+    const prev = lastPosRef.current;
+    if (prev && now - prev.t < 120) {
+      ctx.strokeStyle = "#3b82f6";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#3b82f6";
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    lastPosRef.current = { x, y, t: now };
   };
 
   const reset = () => {
+    lastPosRef.current = null;
     setLeftClicks(0);
     setRightClicks(0);
     setMiddleClicks(0);
     setScrollEvents(0);
+    setPinchEvents(0);
     setMoveEvents(0);
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
@@ -58,7 +75,10 @@ export default function TouchpadTest({ onComplete }: TouchpadTestProps) {
             Middle Clicks: <strong>{middleClicks}</strong>
           </span>
           <span>
-            Scroll / 2-Finger Gestures: <strong style={{ color: "var(--cyan)" }}>{scrollEvents}</strong>
+            2-Finger Scroll: <strong style={{ color: "var(--cyan)" }}>{scrollEvents}</strong>
+          </span>
+          <span>
+            Pinch-to-Zoom: <strong style={{ color: "var(--yellow)" }}>{pinchEvents}</strong>
           </span>
         </div>
         <button className="btn-secondary" onClick={reset}>
@@ -70,11 +90,11 @@ export default function TouchpadTest({ onComplete }: TouchpadTestProps) {
         ref={canvasRef}
         width={800}
         height={240}
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
           setMoveEvents((n) => n + 1);
           drawPoint(e.clientX, e.clientY);
         }}
-        onMouseDown={(e) => {
+        onPointerDown={(e) => {
           if (e.button === 0) setLeftClicks((n) => n + 1);
           if (e.button === 1) setMiddleClicks((n) => n + 1);
           if (e.button === 2) setRightClicks((n) => n + 1);
@@ -82,7 +102,11 @@ export default function TouchpadTest({ onComplete }: TouchpadTestProps) {
         onContextMenu={(e) => e.preventDefault()}
         onWheel={(e) => {
           e.preventDefault();
-          setScrollEvents((n) => n + 1);
+          if (e.ctrlKey) {
+            setPinchEvents((n) => n + 1);
+          } else {
+            setScrollEvents((n) => n + 1);
+          }
         }}
         className="w-full h-56 rounded-xl cursor-crosshair"
         style={{
@@ -91,7 +115,7 @@ export default function TouchpadTest({ onComplete }: TouchpadTestProps) {
         }}
       />
       <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-        Move your cursor across the entire box to verify smooth tracking, test left/right clicks, and scroll with two fingers.
+        Draw slow circles across every corner of your trackpad to catch dead zones or jitter, click both bottom corners, and test two-finger scroll + pinch-to-zoom.
       </p>
 
       <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>

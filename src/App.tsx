@@ -47,7 +47,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "dashboard", label: "Overview", group: "Inspection", Icon: LayoutDashboard, shortcut: "1" },
-  { id: "laptop-lab", label: "Hardware Lab (50)", group: "Inspection", Icon: Laptop, shortcut: "2", badge: "AUTO" },
+  { id: "laptop-lab", label: "Hardware Lab (56)", group: "Inspection", Icon: Laptop, shortcut: "2", badge: "AUTO" },
   { id: "benchmarks", label: "Benchmarks & Stress", group: "Analysis", Icon: Zap, shortcut: "3" },
   { id: "diagnostics", label: "Health & Logs", group: "Analysis", Icon: Stethoscope, shortcut: "4" },
   { id: "utilities", label: "OS Utilities", group: "Toolkit", Icon: Wrench, shortcut: "5" },
@@ -209,9 +209,9 @@ export default function App() {
           </div>
           {!collapsed && (
             <div className="overflow-hidden">
-              <div className="font-bold text-sm tracking-tight leading-tight">VitalEngine</div>
+              <div className="font-bold text-sm tracking-tight leading-tight">Probiq</div>
               <div className="text-[11px] font-mono-num" style={{ color: "var(--text-muted)" }}>
-                v2.0 · Rust Native
+                Know what&apos;s inside
               </div>
             </div>
           )}

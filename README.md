@@ -1,19 +1,20 @@
-# VitalEngine (DekCheck) v2.0 — Rust + Tauri Cross-Platform Suite
+# Probiq v2.0 — Know What's Inside (Rust + Tauri Cross-Platform Suite)
 
-VitalEngine is a cross-platform desktop hardware diagnostics, benchmarking, utilities, and **50-Subsystem 1-Click Automated Pre-Purchase & Pre-Repair Hardware Test Lab** (grouped into **11 Hardware & OS Component Groups**) built with **Rust (Tauri v2)** and **React 19 + TypeScript + Tailwind CSS**.
+Probiq (Probe + IQ — formerly DekCheck / VitalEngine) is a cross-platform desktop hardware diagnostics, benchmarking, utilities, and **56-Subsystem 1-Click Automated Pre-Purchase & Pre-Repair Hardware Test Lab** (grouped into **11 Hardware & OS Component Groups**, plus **8 Guided Physical Inspections**) built with **Rust (Tauri v2)** and **React 19 + TypeScript + Tailwind CSS**.
 
-> **Note:** The original Windows-only Python/PySide6 codebase remains preserved on the `master` branch. This `rust-v2` branch contains the OS-neutral Rust rewrite for **Windows, Linux, and macOS**.
+> **Repository:** `https://github.com/raz786786/probiq.git`  
+> **Note:** Built cross-platform in Rust + Tauri v2 for **Windows, Linux, and macOS**.
 
 ## Why `localhost refused to connect` happened (and how Standalone EXE fixes it)
 
 - **Debug `target/debug/vitalengine.exe` (`npm run tauri dev`)** expects a live Vite dev server on `http://localhost:1420` for hot-reload during development. Opening `target/debug/vitalengine.exe` alone without Vite running shows `localhost refused to connect`.
-- **Standalone Release `src-tauri/target/release/vitalengine.exe`** embeds the entire compiled `dist/` UI directly inside the Rust binary (`frontendDist: "../dist"`). It starts instantly with **zero `localhost`, zero Node.js, and zero Python** required!
+- **Standalone Release `src-tauri/target/release/probiq.exe`** embeds the entire compiled `dist/` UI directly inside the Rust binary (`frontendDist: "../dist"`). It starts instantly with **zero `localhost`, zero Node.js, and zero Python** required!
 
 ## Features Implemented
 
-- **50-Subsystem 100% Automated Hardware Lab (11 Component Groups):** One click tests and groups results by hardware/software component (**CPU & Processor**, **Memory (RAM)**, **Storage (SSD / HDD)**, **Graphics (GPU)**, **Power & Battery**, **Thermals & Cooling**, **Network & Wireless**, **Display, Audio & Camera**, **Input & External Ports**, **Motherboard & Firmware**, **OS, Security & Software**) — covering CPU SIMD/FPU precision, BD PROCHOT 0.4/0.8 GHz clock locks, RAM integrity/channels/expandability/memory-leak pressure, Storage speed/SLC cache throttle/SMART wear/NVMe bus resets/NTFS dirty-bit corruption, GPU & 16 MB WebGL VRAM readback + TDR 4101 + SUBSYS_00000000/Basic Display check, Battery wear/stability/idle drain/plugged-load drain, AC Charger delivery, Modern Standby sleep drain, Thermal headroom/sustained throttling/ghost sensors, Wi-Fi stability/jitter + DNS/Proxy/HOSTS hijack check, Bluetooth, Speakers+Mic acoustic loopback, Webcam frame variance, Keyboard/Touchpad HID, USB & Thunderbolt/USB-C controllers, Display real Hz/gamut, Biometrics, RTC/CMOS clock, BIOS age/ACPI-EC timeouts, WHEA/BSOD crash logs, DPC latency, Device Manager Code 10/43 sweep, OS Activation/KMS, TestSigning tamper, Core OS services/firewall health & 14-day app crashes — generating a **Buyer & Repair Verdict**, clickable **Hardware Component Health Map**, and categorized HTML/PDF or JSON certificates.
+- **56-Subsystem 100% Automated Hardware Lab + 8 Guided Checks (11 Component Groups):** One click tests and groups results by hardware/software component (**CPU & Processor**, **Memory (RAM)**, **Storage (SSD / HDD)**, **Graphics (GPU)**, **Power & Battery**, **Thermals & Cooling**, **Network & Wireless**, **Display, Audio & Camera**, **Input & External Ports**, **Motherboard & Firmware**, **OS, Security & Software**) — including Fan RPM & ramp (with graceful OEM fallback), SSD TBW endurance & swapped-drive check, USB-C PD wattage delivery, battery voltage sag/drift & consensus thresholds (<70% fail / 70–80% warn / >=80% pass), Wi-Fi 5/6/6E/7 PHY capability audit, BIOS/EC & Computrace check, **OLED burn-in / uniformity**, **NKRO / key chatter**, **trackpad dead-zone canvas**, **hinge/lid-cable flicker & swelling safety check**, cost-ordered fix guides, **Buy/Negotiate/Walk Away Price-Deduction Sheet**, scan trend history, and printable HTML/PDF, JSON & CSV certificates.
 - **Cross-Platform Live Dashboard:** Real-time CPU load (global + per-core), RAM/Swap usage, GPU(s), storage volumes, thermal sensors, network interfaces, and battery health.
-- **Rust Benchmark & Stress Suite:** Multi-core Rust CPU, RAM bandwidth/latency, 64 MB Storage + 4K IOPS, WebGL GPU shader benchmark, reference hardware comparisons (`data/reference_scores.json`), run history, and configurable multi-core CPU stress test.
+- **Rust Benchmark & Combined Power Stress Suite:** Multi-core Rust CPU, RAM bandwidth/latency, 64 MB Storage + 4K IOPS, calibrated WebGL2 GPU shader benchmark (`iGPU` vs `dGPU` adapter detection), reference comparisons (`data/reference_scores.json`), and **Combined CPU+GPU Power Stress** with a **95°C automatic thermal safety shutoff**.
 - **System Diagnostics & Health Score:** 0–100 Health Score (S–F), score deductions & commendations, actionable issue cards, and OS event log scout (`Get-WinEvent` / `journalctl` / `log show`).
 - **OS-Aware Utilities Hub, Network Suite & AI Advisor:** Cross-platform tools, live TCP ping graph, Cloudflare speed test, concurrent port scanner, and local/cloud AI advisor (`Ctrl+K` quick jump anywhere).
 - **Security Hardened:** Audited against `cloudflare/security-audit-skill` (see [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md)).
@@ -27,7 +28,7 @@ npm install
 # 2. Build standalone release EXE (NO localhost required!)
 npm run build
 cd src-tauri && cargo build --release
-# Standalone executable: src-tauri/target/release/vitalengine.exe
+# Standalone executable: src-tauri/target/release/probiq.exe
 
 # Or run full installer bundler:
 npm run tauri build

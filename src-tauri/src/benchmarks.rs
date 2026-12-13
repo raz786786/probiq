@@ -56,9 +56,9 @@ fn history_file_path() -> PathBuf {
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("VitalEngine");
+    let dir = base.join("Probiq");
     let _ = fs::create_dir_all(&dir);
-    dir.join("vitalengine_benchmarks.json")
+    dir.join("probiq_benchmarks.json")
 }
 
 pub fn load_benchmark_history() -> Vec<BenchmarkResult> {
@@ -296,7 +296,7 @@ pub fn run_storage_benchmark() -> Result<BenchmarkResult, String> {
     let size_mb = 64usize;
     let size_bytes = size_mb * 1024 * 1024;
     let temp_path = std::env::temp_dir().join(format!(
-        "vitalengine_bench_{}.bin",
+        "probiq_bench_{}.bin",
         Utc::now().timestamp_nanos_opt().unwrap_or(0)
     ));
 

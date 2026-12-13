@@ -1,12 +1,12 @@
 [package]
-name = "vitalengine"
+name = "probiq"
 version = "2.0.0"
 description = "Cross-platform hardware diagnostics, live telemetry, and laptop testing suite"
-authors = ["DekCheck / VitalEngine"]
+authors = ["Probiq"]
 edition = "2021"
 
 [lib]
-name = "vitalengine_lib"
+name = "probiq_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

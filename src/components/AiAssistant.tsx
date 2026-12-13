@@ -28,7 +28,7 @@ export default function AiAssistant({ onToast }: AiAssistantProps) {
     {
       role: "assistant",
       content:
-        "Hello! I am **VitalEngine AI**. Out of the box I run locally using your live Rust hardware & diagnostic sensors, or you can configure **Gemini / Groq / OpenRouter / NVIDIA** in Provider Settings.",
+        "Hello! I am **Probiq AI**. Out of the box I run locally using your live Rust hardware & diagnostic sensors, or you can configure **Gemini / Groq / OpenRouter / NVIDIA** in Provider Settings.",
     },
   ]);
 
@@ -190,7 +190,7 @@ export default function AiAssistant({ onToast }: AiAssistantProps) {
             >
               {m.role === "assistant" && (
                 <div className="flex items-center gap-1.5 text-[11px] font-bold mb-1" style={{ color: "var(--accent)" }}>
-                  <Bot size={13} /> VitalEngine AI
+                  <Bot size={13} /> Probiq AI
                 </div>
               )}
               {m.content}

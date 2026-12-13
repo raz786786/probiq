@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, RotateCcw, X } from "lucide-react";
 import type { TestStatus } from "../../types/hardware";
 
@@ -107,8 +107,12 @@ const ROWS: KeyDef[][] = [
 export default function KeyboardTest({ onComplete }: KeyboardTestProps) {
   const [testedKeys, setTestedKeys] = useState<Set<string>>(new Set());
   const [activeKeys, setActiveKeys] = useState<Set<string>>(new Set());
+  const [maxSimultaneous, setMaxSimultaneous] = useState(0);
+  const [wasdComboPassed, setWasdComboPassed] = useState(false);
+  const [chatterKeys, setChatterKeys] = useState<string[]>([]);
   const [lastKey, setLastKey] = useState<string>("Press any keys on your laptop...");
 
+  const lastUpAtRef = useRef<Record<string, number>>({});
   const totalKeys = useMemo(() => ROWS.flat().length, []);
 
   useEffect(() => {
@@ -118,13 +122,33 @@ export default function KeyboardTest({ onComplete }: KeyboardTestProps) {
       }
       e.preventDefault();
       const code = e.code || e.key;
+      const now = performance.now();
+      const lastUp = lastUpAtRef.current[code];
+      if (!e.repeat && lastUp && now - lastUp < 55) {
+        setChatterKeys((prev) => (prev.includes(code) ? prev : [...prev, code]));
+      }
       setLastKey(`${e.key === " " ? "Space" : e.key} (${code})`);
-      setActiveKeys((prev) => new Set(prev).add(code));
+      setActiveKeys((prev) => {
+        const next = new Set(prev).add(code);
+        setMaxSimultaneous((m) => Math.max(m, next.size));
+        if (
+          next.has("KeyW") &&
+          next.has("KeyA") &&
+          next.has("KeyS") &&
+          next.has("KeyD") &&
+          (next.has("ShiftLeft") || next.has("ShiftRight")) &&
+          next.has("Space")
+        ) {
+          setWasdComboPassed(true);
+        }
+        return next;
+      });
       setTestedKeys((prev) => new Set(prev).add(code));
     };
 
     const handleUp = (e: KeyboardEvent) => {
       const code = e.code || e.key;
+      lastUpAtRef.current[code] = performance.now();
       setActiveKeys((prev) => {
         const next = new Set(prev);
         next.delete(code);
@@ -152,19 +176,40 @@ export default function KeyboardTest({ onComplete }: KeyboardTestProps) {
   const reset = () => {
     setTestedKeys(new Set());
     setActiveKeys(new Set());
+    setMaxSimultaneous(0);
+    setWasdComboPassed(false);
+    setChatterKeys([]);
+    lastUpAtRef.current = {};
     setLastKey("Reset — press keys to test");
   };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
-          Last Key: <strong style={{ color: "var(--text-primary)" }}>{lastKey}</strong> ·{" "}
-          Verified Keys:{" "}
-          <strong style={{ color: "var(--green)" }}>
-            {matchedCount} / {totalKeys}
-          </strong>{" "}
-          (Total unique codes: {testedKeys.size})
+        <div className="text-xs flex flex-wrap items-center gap-x-3 gap-y-1" style={{ color: "var(--text-secondary)" }}>
+          <span>
+            Last Key: <strong style={{ color: "var(--text-primary)" }}>{lastKey}</strong>
+          </span>
+          <span>
+            Verified Keys:{" "}
+            <strong style={{ color: "var(--green)" }}>
+              {matchedCount} / {totalKeys}
+            </strong>
+          </span>
+          <span>
+            Max NKRO: <strong style={{ color: "var(--accent)" }}>{maxSimultaneous} simultaneous</strong>
+          </span>
+          <span>
+            WASD+Shift+Space:{" "}
+            <strong style={{ color: wasdComboPassed ? "var(--green)" : "var(--text-muted)" }}>
+              {wasdComboPassed ? "Verified" : "Hold together to test"}
+            </strong>
+          </span>
+          {chatterKeys.length > 0 && (
+            <span style={{ color: "var(--red)" }}>
+              <strong>Chatter (&lt;55ms) detected:</strong> {chatterKeys.join(", ")}
+            </span>
+          )}
         </div>
         <button className="btn-secondary" onClick={reset}>
           <RotateCcw size={14} /> Reset Matrix

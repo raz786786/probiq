@@ -251,7 +251,7 @@ pub fn run_utility(id: &str) -> UtilityRunResult {
                 .or_else(|| std::env::var_os("HOME"))
                 .map(PathBuf::from)
                 .unwrap_or_else(std::env::temp_dir);
-            let target = base.join(format!("vitalengine_hw_snapshot_{}.json", chrono::Utc::now().timestamp()));
+            let target = base.join(format!("probiq_hw_snapshot_{}.json", chrono::Utc::now().timestamp()));
             match serde_json::to_string_pretty(&ov).and_then(|s| Ok(fs::write(&target, s))) {
                 Ok(Ok(())) => (
                     true,
@@ -328,7 +328,7 @@ pub fn kill_process(pid: u32) -> Result<String, String> {
         return Err(format!("Refusing to terminate protected system PID {}", pid));
     }
     if pid == std::process::id() {
-        return Err("Refusing to terminate the active VitalEngine process".to_string());
+        return Err("Refusing to terminate the active Probiq process".to_string());
     }
     let mut sys = System::new();
     sys.refresh_processes(ProcessesToUpdate::All, true);

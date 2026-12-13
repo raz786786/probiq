@@ -30,7 +30,7 @@ const previewOverview: SystemOverview = {
   os_name: "Preview Mode (Browser)",
   os_version: "Cross-Platform Web Preview",
   kernel_version: "demo",
-  host_name: "vitalengine-preview",
+  host_name: "probiq-preview",
   uptime_seconds: 14820,
   cpu: {
     brand: "Demo Multi-Core Processor (Run inside Tauri for live hardware)",
@@ -189,13 +189,13 @@ export async function collectSystemIdentity(): Promise<SystemIdentity> {
       os_version: "2.0",
       kernel_version: "demo",
       arch: "x86_64",
-      host_name: "vitalengine-preview",
+      host_name: "probiq-preview",
       manufacturer: "Preview Laptop",
-      model: "DekCheck Reference",
+      model: "Probiq Reference",
       cpu_brand: previewOverview.cpu.brand,
       total_memory_gb: 16,
       gpus: previewOverview.gpus,
-      summary: "Preview Laptop DekCheck Reference · 16.0 GB RAM",
+      summary: "Preview Laptop Probiq Reference · 16.0 GB RAM",
     };
   }
   return invoke<SystemIdentity>("collect_system_identity");
@@ -210,25 +210,48 @@ export async function renderLaptopReportHtml(report: LaptopReport): Promise<stri
 
 export async function exportLaptopReport(
   report: LaptopReport,
-  format: "html" | "json",
+  format: "html" | "json" | "csv",
   promptSaveDialog = true
 ): Promise<ExportReportResult | null> {
   if (!isTauriRuntime()) {
-    const content =
-      format === "json"
-        ? JSON.stringify(report, null, 2)
-        : await renderLaptopReportHtml(report);
+    let content = "";
+    if (format === "json") {
+      content = JSON.stringify(report, null, 2);
+    } else if (format === "csv") {
+      const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      content =
+        "Category,Subsystem,Kind,Status,Summary,Details,PlainExplanation,Notes,CheckedAt\n" +
+        report.tests
+          .map((t) =>
+            [
+              t.category,
+              t.name,
+              t.kind,
+              t.status,
+              t.summary,
+              t.details,
+              t.plain_explanation ?? "",
+              t.notes,
+              t.checked_at ?? "",
+            ]
+              .map(csvCell)
+              .join(",")
+          )
+          .join("\n");
+    } else {
+      content = await renderLaptopReportHtml(report);
+    }
     const blob = new Blob([content], {
-      type: format === "json" ? "application/json" : "text/html",
+      type: format === "json" ? "application/json" : format === "csv" ? "text/csv" : "text/html",
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `vitalengine_report_${report.report_id}.${format}`;
+    a.download = `Probiq_Report_${report.report_id}.${format}`;
     a.click();
     URL.revokeObjectURL(url);
     return {
-      path: `Downloads/vitalengine_report_${report.report_id}.${format}`,
+      path: `Downloads/Probiq_Report_${report.report_id}.${format}`,
       format,
       bytes_written: content.length,
     };
@@ -237,11 +260,13 @@ export async function exportLaptopReport(
   let outputPath: string | null = null;
   if (promptSaveDialog) {
     outputPath = await save({
-      defaultPath: `vitalengine_report_${report.report_id}.${format}`,
+      defaultPath: `Probiq_Report_${report.report_id}.${format}`,
       filters: [
         format === "html"
           ? { name: "HTML Inspection Certificate", extensions: ["html"] }
-          : { name: "JSON Report", extensions: ["json"] },
+          : format === "csv"
+            ? { name: "CSV Diagnostic Export", extensions: ["csv"] }
+            : { name: "JSON Report", extensions: ["json"] },
       ],
     });
     if (!outputPath) {

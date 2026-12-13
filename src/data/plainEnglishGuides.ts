@@ -1,11 +1,13 @@
 export interface PlainEnglishGuide {
   meaning: string;
   action: string;
+  fixSteps?: string[];
+  repairCostUsd?: [number, number];
 }
 
 /**
- * Everyday, non-technical explanations and next steps for all 50 automated
- * hardware/OS checks so any buyer or user can understand warnings and failures.
+ * Everyday, non-technical explanations, cost-ordered fix steps, and repair-cost
+ * estimates across all 56 automated hardware/OS checks.
  */
 export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
   cpu: {
@@ -30,7 +32,13 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
     meaning:
       "Memory (RAM) data verification found errors or sluggish speed — damaged RAM causes sudden blue screens, freezes, and corrupted files.",
     action:
-      "If RAM is replaceable, reseating or replacing the faulty memory stick fixes it. If RAM is soldered onto the board, do not buy this laptop.",
+      "Note: In-OS RAM tests only check free RAM; run bootable MemTest86 for 4+ passes at stock speed for full proof. Replace faulty removable sticks, or avoid if RAM is soldered.",
+    fixSteps: [
+      "Disable XMP/EXPO overclocking and re-test",
+      "Reseat or swap individual RAM sticks",
+      "Run bootable MemTest86 (4+ passes)",
+    ],
+    repairCostUsd: [35, 95],
   },
   ram_topology: {
     meaning:
@@ -67,12 +75,24 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "The storage drive's built-in health meter shows heavy lifetime wear, overheating, or hardware read/write errors.",
     action:
       "A worn SSD can fail suddenly and lose data. Back up files right away and factor the cost of a new SSD into the repair or purchase price.",
+    fixSteps: [
+      "Back up important files immediately",
+      "Cross-check Power-On Hours vs battery cycles",
+      "Replace NVMe SSD ($50–$120)",
+    ],
+    repairCostUsd: [50, 120],
   },
   nvme_pcie_bus: {
     meaning:
       "Windows recorded storage connection timeouts (the drive briefly stopped responding and had to be reset by the system), or a slow spinning HDD is installed.",
     action:
       "Back up important data first. This points to a loose/failing SSD, bad cable, or aging hard drive — budget for a drive check or replacement.",
+    fixSteps: [
+      "Back up important data first",
+      "Reseat M.2 SSD / update storage firmware",
+      "Replace SSD ($50–$120)",
+    ],
+    repairCostUsd: [50, 120],
   },
   ntfs_fs_health: {
     meaning:
@@ -91,18 +111,33 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Windows is using a bare-bones fallback display driver or showing a blank GPU ID — a classic sign of missing drivers or a dead dedicated graphics chip.",
     action:
       "Install official graphics drivers. If a dedicated NVIDIA/AMD GPU still shows an error code or blank ID afterward, avoid buying — motherboard repair is costly.",
+    fixSteps: [
+      "Install official OEM/NVIDIA/AMD drivers",
+      "If SUBSYS_00000000 or Code 43 remains, walk away ($300–$700 board/GPU repair)",
+    ],
+    repairCostUsd: [300, 700],
   },
   gpu_vram_stress: {
     meaning:
       "The graphics driver crashed and restarted recently, or failed a graphics memory texture check.",
     action:
       "Update graphics drivers and check laptop temperatures. Repeated driver resets often mean an overheating or failing graphics chip.",
+    fixSteps: [
+      "Clean GPU/CPU vents and update graphics driver",
+      "If TDR crashes persist, GPU/motherboard service runs $300–$700",
+    ],
+    repairCostUsd: [300, 700],
   },
   battery: {
     meaning:
-      "The battery holds noticeably less charge than when it was brand new (high wear), so unplugged battery life will be short.",
+      "The battery holds less than 80% of its original factory capacity (<70% is heavily worn), so unplugged battery life will be noticeably shorter.",
     action:
-      "Ask the seller for a discount to cover a replacement battery, or replace the battery pack if keeping the laptop.",
+      "Below 70%, walk away or negotiate the battery replacement cost ($60–$140) off the price. Note: calibration only resets the gauge percentage and does not restore lost capacity.",
+    fixSteps: [
+      "Check cycle count & voltage drop test",
+      "Negotiate OEM battery replacement ($60–$140)",
+    ],
+    repairCostUsd: [60, 140],
   },
   battery_stability: {
     meaning:
@@ -115,6 +150,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "The charger is currently unplugged or not delivering expected power/voltage to the laptop.",
     action:
       "Plug in the original power adapter firmly and re-run this check to verify the charging port and power brick work.",
+    repairCostUsd: [35, 90],
   },
   plugged_load_drain: {
     meaning:
@@ -144,7 +180,14 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
     meaning:
       "Under steady work, the CPU had to slow itself down to keep from overheating — a sign of dust-clogged fans or dried-out thermal paste.",
     action:
-      "Factor in a fan cleaning and fresh thermal paste service (routine maintenance on older laptops) or avoid if fans are broken.",
+      "Follow cheapest-first fixes: clean dust from vents/fans, apply fresh thermal paste, or replace worn cooling fans.",
+    fixSteps: [
+      "Use on hard flat desk & clear blocked vents (Free)",
+      "Blow out dust from heatsink fins & fan blades ($0–$20)",
+      "Replace dried thermal paste ($15–$50 service)",
+      "Replace grinding/dead fan assembly ($45–$110)",
+    ],
+    repairCostUsd: [30, 95],
   },
   sensor_sanity: {
     meaning:
@@ -307,6 +350,61 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Programs have been crashing repeatedly over the past 14 days, or the graphics driver unexpectedly reset.",
     action:
       "Update Windows and device drivers. If apps still crash constantly during normal use, suspect corrupted Windows files or unstable RAM.",
+  },
+  fan_rpm_ramp: {
+    meaning:
+      "An exposed cooling fan reported 0 RPM while the CPU was hot (>=70°C), which can cause sudden thermal shutdowns.",
+    action:
+      "Listen for fan airflow or grinding noise during Stress. If the fan never spins when hot, budget $45–$110 for a replacement cooling fan.",
+    fixSteps: [
+      "Verify physical airflow from exhaust vents during CPU Stress",
+      "Check for dust jamming fan blades ($0–$20)",
+      "Replace faulty cooling fan ($45–$110)",
+    ],
+    repairCostUsd: [45, 110],
+  },
+  ssd_tbw_endurance: {
+    meaning:
+      "The SSD has used most of its rated write endurance, logged media errors, or shows suspiciously low Power-On Hours compared to high battery cycles.",
+    action:
+      "Remember SMART counters can be reset on refurbished drives. Back up important files and budget $50–$120 for a new branded NVMe SSD.",
+    fixSteps: [
+      "Back up files & compare SSD hours with battery cycle count",
+      "Budget for a fresh branded NVMe SSD ($50–$120)",
+    ],
+    repairCostUsd: [50, 120],
+  },
+  usbc_pd_wattage: {
+    meaning:
+      "The laptop is charging noticeably slower than expected (<12W) while below 80% battery.",
+    action:
+      "Check that you are using the full-wattage OEM USB-C/barrel charger and a 100W eMarker USB-C cable (note: only an inline USB-C meter can prove cable ratings).",
+    repairCostUsd: [30, 85],
+  },
+  wifi_capabilities: {
+    meaning:
+      "Wi-Fi negotiated an older slow standard (802.11n / Wi-Fi 4) instead of modern Wi-Fi 5/6/6E/7.",
+    action:
+      "Move closer to a 5 GHz / 6 GHz router or update wireless drivers. If hardware is capped at 802.11n on a newer laptop, verify the Wi-Fi card wasn't swapped.",
+    repairCostUsd: [25, 50],
+  },
+  battery_voltage_drop: {
+    meaning:
+      "Battery voltage dropped sharply or percentage jumped unexpectedly under a brief load — classic aging cell sag or uncalibrated fuel gauge.",
+    action:
+      "Note: calibration resets the fuel gauge only and cannot restore worn capacity. Never continue stress-testing if the battery pack looks swollen.",
+    fixSteps: [
+      "Run OEM battery calibration cycle (if not swollen)",
+      "Replace worn battery pack ($60–$140)",
+    ],
+    repairCostUsd: [60, 140],
+  },
+  bios_firmware_audit: {
+    meaning:
+      "Active Computrace/Absolute anti-theft tracking was detected, or the BIOS firmware is 4+ years out of date.",
+    action:
+      "If Computrace/Absolute is active on a used laptop, confirm legal ownership transfer from the seller before paying. Never flash BIOS unless plugged into reliable AC power.",
+    repairCostUsd: [0, 0],
   },
 };
 

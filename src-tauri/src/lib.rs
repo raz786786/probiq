@@ -51,5 +51,5 @@ pub fn run() {
             commands::run_all_hardware_tests,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running VitalEngine");
+        .expect("error while running Probiq");
 }

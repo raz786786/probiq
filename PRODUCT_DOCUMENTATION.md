@@ -1,6 +1,6 @@
-# VitalEngine (DekCheck v2.0) — Product Architecture, Features, Tests & Benchmarking Reference
+# Probiq v2.0 — Know What's Inside (Product Architecture, Tests & Benchmarking Reference)
 
-VitalEngine is a cross-platform desktop hardware diagnostics, benchmarking, OS telemetry, and **50-Subsystem Automated Pre-Purchase & Pre-Repair Laptop Test Lab** built with **Rust (Tauri v2)** and **React 19 + TypeScript + Tailwind CSS v4** for **Windows, Linux, and macOS**.
+Probiq (Probe + IQ — formerly DekCheck / VitalEngine) is a cross-platform desktop hardware diagnostics, benchmarking, OS telemetry, and **56-Subsystem Automated Pre-Purchase & Pre-Repair Laptop Test Lab** (plus **8 Guided Physical Checks**) built with **Rust (Tauri v2)** and **React 19 + TypeScript + Tailwind CSS v4** for **Windows, Linux, and macOS**.
 
 - **Zero Localhost Runtime Dependency:** Release builds (`cargo build --release`) compile with `custom-protocol` enabled in `src-tauri/Cargo.toml` and `frontendDist: "../dist"` in `src-tauri/tauri.conf.json`, embedding the entire compiled Vite UI directly inside the single standalone executable (`~6.17 MB` on Windows).
 - **Silent Windows Subprocess Execution:** Every Windows OS query (`powershell`, system utilities) spawns with `.creation_flags(0x08000000)` (`CREATE_NO_WINDOW`) and `-WindowStyle Hidden` so no PowerShell console windows flash on screen.
@@ -43,14 +43,14 @@ Dekcheck HardwareDiagnostic Tool/
 │   ├── types/
 │   │   └── hardware.ts               # Shared TypeScript interfaces matching Rust serde models
 │   ├── data/
-│   │   └── plainEnglishGuides.ts     # Non-technical "In Simple Terms" meanings & actions for all 50 tests
+│   │   └── plainEnglishGuides.ts     # Non-technical "In Simple Terms", cost-ordered fixes & repair estimates (56 tests)
 │   ├── services/
 │   │   ├── backend.ts                # Typed Tauri invoke() IPC wrappers
 │   │   └── autoMediaProbes.ts        # Automated WebGL, VRAM, rAF Hz, Webcam luma & Acoustic Loopback probes
 │   └── components/
 │       ├── Dashboard.tsx             # Live Overview: CPU/core load, RAM/Swap, GPUs, disks, thermals, battery, net
-│       ├── LaptopTestLab.tsx         # 50-test Automated Hardware Lab, 11-Group Health Map & Buyer Verdict
-│       ├── Benchmarks.tsx            # CPU, RAM, SSD & WebGL2 GPU benchmarks + Reference Compare + CPU Stress
+│       ├── LaptopTestLab.tsx         # 56-test Automated Hardware Lab, 11-Group Health Map, Price Deduction & History
+│       ├── Benchmarks.tsx            # CPU, RAM, SSD & WebGL2 GPU benchmarks + Reference Compare + Combined 95°C Stress
 │       ├── Diagnostics.tsx           # 0–100 Health Score (S–F), score deductions, issue cards & OS Event Logs
 │       ├── Utilities.tsx             # OS-aware maintenance tools & guarded process viewer/killer
 │       ├── NetworkSuite.tsx          # Live TCP ping graph, throughput speed test & concurrent port scanner
@@ -58,10 +58,11 @@ Dekcheck HardwareDiagnostic Tool/
 │       ├── Settings.tsx              # Theme (dark/light), accent color & live telemetry polling interval
 │       ├── StatusBadge.tsx           # Consistent PASS / WARNING / FAIL / N/A / RUNNING badges
 │       └── tests/                    # Modals & optional interactive visual/physical inspection checks
-│           ├── ReportModal.tsx       # Component fault summary + JSON / Printable HTML-PDF exporter
-│           ├── DisplayTest.tsx       # Solid color fullscreen dead-pixel & backlight bleed check
-│           ├── KeyboardTest.tsx      # Interactive key matrix tester
-│           ├── TouchpadTest.tsx      # Pointer/click/wheel surface tester
+│           ├── ReportModal.tsx       # Component fault summary, Price Deduction, OEM Warranty links + JSON/CSV/HTML-PDF
+│           ├── DisplayTest.tsx       # Fullscreen colors, 25/50/75% Grey & Magenta OLED burn-in/bleed check
+│           ├── KeyboardTest.tsx      # Interactive key matrix with NKRO ghosting & <55ms key chatter check
+│           ├── TouchpadTest.tsx      # Continuous pointer-trail dead-zone canvas, clicks, scroll & pinch zoom
+│           ├── HingeBatteryCheck.tsx # Animated lid-cable flicker, 90° hinge play & swollen-battery STOP screen
 │           ├── AudioTest.tsx         # Left/Right stereo speaker balance tone test
 │           ├── MicrophoneTest.tsx    # 3-second microphone record & playback test
 │           ├── WebcamTest.tsx        # Live camera video preview & mirror check
@@ -70,11 +71,11 @@ Dekcheck HardwareDiagnostic Tool/
 │   ├── Cargo.toml                    # Stripped thin-LTO release profile, rlib-only crate, Tauri + sysinfo + rayon
 │   ├── tauri.conf.json               # Window config, custom-protocol frontendDist, hardened CSP
 │   └── src/
-│       ├── main.rs                   # Binary entrypoint calling vitalengine_lib::run()
+│       ├── main.rs                   # Binary entrypoint calling probiq_lib::run()
 │       ├── lib.rs                    # Tauri builder, StressState management & invoke_handler registry
 │       ├── commands.rs               # #[tauri::command] async/blocking IPC handlers (offloads heavy work to spawn_blocking)
 │       ├── models.rs                 # Serde structs for telemetry, tests, benchmarks, diagnostics, reports & AI config
-│       ├── hardware_tests.rs         # All 50 automated hardware & OS probes + unit tests
+│       ├── hardware_tests.rs         # All 56 automated hardware & OS probes + unit tests
 │       ├── benchmarks.rs             # Multi-core CPU, RAM, Storage I/O/IOPS benchmarks & CPU Stress engine
 │       ├── platform.rs               # Cross-platform sysinfo, starship-battery, GPU/model detection & quick probes
 │       ├── diagnostics.rs            # 0–100 system health scoring engine & OS event log collector
@@ -97,8 +98,8 @@ Dekcheck HardwareDiagnostic Tool/
 | Navigation Tab | Shortcut | Purpose |
 |---|---:|---|
 | **Overview (`Dashboard`)** | `1` | Real-time CPU load (global + per-core), clock MHz, RAM & Swap usage, GPU(s), storage volumes, thermal sensors, battery health, and network RX/TX telemetry at configurable refresh intervals. |
-| **Hardware Lab (50)** | `2` | 1-click automated pre-purchase & pre-repair laptop inspection organized into **11 Hardware & OS Component Groups**, with clickable Fault Map cards, **Buyer & Repair Verdict**, plain-English **In Simple Terms** boxes on failures/warnings, and persistent `localStorage` state across restarts until Reset/Re-run. |
-| **Benchmarks & Stress** | `3` | Native Rust workloads for CPU, RAM, and SSD plus WebGL2 GPU shader benchmarking (`0–100,000` scale, Grade `S`–`F`), Reference Hardware bar chart (`data/reference_scores.json`), 5–300s multi-core CPU Stress test with live temp/load charts, local run history, and persistent last-run cards. |
+| **Hardware Lab (56)** | `2` | 1-click automated pre-purchase & pre-repair laptop inspection organized into **11 Hardware & OS Component Groups**, with clickable Fault Map cards, **Buyer Verdict & Price-Deduction Sheet**, cost-ordered fix steps, **In Simple Terms** boxes, scan trend history, and persistent `localStorage` state across restarts until Reset/Re-run. |
+| **Benchmarks & Stress** | `3` | Native Rust workloads for CPU, RAM, and SSD plus calibrated WebGL2 GPU shader benchmarking (`0–100,000` scale, Grade `S`–`F`, `iGPU` vs `dGPU` detection), Reference Hardware bar chart (`data/reference_scores.json`), **Combined CPU+GPU Power Stress** with **95°C automatic thermal shutoff**, local run history, and persistent last-run cards. |
 | **Health & Logs** | `4` | Instant **0–100 System Health Score** (`S`–`F`) tracking deductions (high RAM/swap pressure, critical disk space, high battery wear, thermal alerts, elevated CPU load), commendations, actionable fix cards, and recent OS System Error/Warning event logs. |
 | **OS Utilities** | `5` | One-click OS-filtered maintenance tools (temp cleanup audit, disk checks, network reset diagnostics, power/battery reports) and guarded process termination blocking PID `0`/`4`/self-PID. |
 | **Network Suite** | `6` | Live TCP connect latency monitor & chart (validating host strings against injection characters), download throughput tester, and concurrent port scanner. |
@@ -107,7 +108,7 @@ Dekcheck HardwareDiagnostic Tool/
 
 ---
 
-## 4. All 50 Automated Tests & How They Work
+## 4. All 56 Automated Tests & How They Work
 
 Results from `src-tauri/src/hardware_tests.rs` (plus browser enrichments from `src/services/autoMediaProbes.ts` for GPU, VRAM, Display, Webcam, Speakers, and Mic) are grouped into **11 canonical hardware & software component groups**. Any `fail` or `warning` automatically displays a plain-English **In Simple Terms** explanation (`meaning` + `action`) from `src/data/plainEnglishGuides.ts`.
 
@@ -134,6 +135,7 @@ Results from `src-tauri/src/hardware_tests.rs` (plus browser enrichments from `s
 | `ssd_wear_smart` | **SSD Wear, Hours & SMART Counters** | Queries physical storage health counters (`Get-PhysicalDisk` + `Get-StorageReliabilityCounter` / `smartctl` / `diskutil`) for `Wear %`, `Temperature °C`, `PowerOnHours`, and `Read/WriteErrorsUncorrected`. |
 | `nvme_pcie_bus` | **NVMe/PCIe Bus & Storage I/O Resets** | Enumerates bus types (`NVMe`, `SATA`, spinning `HDD` red flag on modern laptops) and scans the last 30 days of OS kernel logs for **storage bus timeout/reset events (Event ID 129 / 153 on Windows)** or kernel I/O errors. |
 | `ntfs_fs_health` | **NTFS File System & Dirty Volume Check** | Audits Windows 30-day **NTFS Event ID 55 / 98** filesystem corruption logs plus `fsutil dirty query C:` (or Linux root mount `ro`/ext4 errors & macOS APFS volume state). |
+| `ssd_tbw_endurance` | **SSD Endurance (Wear %) & SMART Swap Check** | Queries NVMe/SSD `Wear %`, `PowerOnHours`, and media error counters, cross-checking SSD hours against battery cycles to catch reset/swapped drives. |
 
 ### Group 4 — Graphics (GPU) (3 Tests)
 | Test ID | Name | How It Works Under the Hood |
@@ -145,7 +147,9 @@ Results from `src-tauri/src/hardware_tests.rs` (plus browser enrichments from `s
 ### Group 5 — Power & Battery (6 Tests)
 | Test ID | Name | How It Works Under the Hood |
 |---|---|---|
-| `battery` | **Battery & Power Controller** | Uses `starship-battery` + Windows battery registry/WMI to compute `Health % = (FullChargeCapacity / DesignCapacity) × 100`, `Wear %`, charge %, and AC presence. |
+| `battery` | **Battery & Power Controller** | Uses `starship-battery` + Windows battery registry/WMI to compute `Health % = (FullChargeCapacity / DesignCapacity) × 100` (`>=80%` pass, `70–79.9%` warn, `<70%` fail), `Wear %`, charge %, and AC presence. |
+| `usbc_pd_wattage` | **USB-C PD & Charger Wattage Delivery** | Reads live AC charge wattage (`W`) and voltage to flag slow `<12W` charging under 80% battery (noting true cable eMarker proof needs an inline hardware meter). |
+| `battery_voltage_drop` | **Battery Voltage Sag & Gauge Drift** | Measures voltage sag & sudden `%` drift across a 300 ms multi-core burst to expose failing cells or uncalibrated fuel gauges. |
 | `battery_stability` | **Battery Cell & Cycle Stability** | Inspects battery `cycle_count`, cell temperature (`°C`), and pack voltage (`V`) to flag aged or degraded lithium cells. |
 | `power_charger` | **AC Charger & Power Delivery** | Reads live AC plugged status, charge/discharge wattage (`energy_rate_w`), and charging rail voltage to confirm adapter power delivery. |
 | `plugged_load_drain` | **Plugged-In Load & Charger Hold Check** | While plugged into AC (`ac_plugged`), applies a **180 ms multi-core CPU compute load** and re-samples `collect_battery_health()`. Flags `FAIL` if the battery actively **discharges (`> 2W`) while plugged in** (catching fake/under-wattage bricks or faulty DC jacks). |
@@ -158,6 +162,7 @@ Results from `src-tauri/src/hardware_tests.rs` (plus browser enrichments from `s
 | `thermal` | **Thermal & Cooling Headroom** | Calls `run_thermal_burst_probe()`: records baseline sensor temps (`sysinfo::Components`), runs a multi-core compute burst, and re-reads post-burst peak temperature °C. |
 | `thermal_throttle` | **Sustained Thermal Throttle Check** | Runs a **1.5-second multi-core thermal soak**, comparing early vs late throughput drops (`> 22%` drop or sustained `>= 93°C`) to expose dried thermal paste or dust-clogged heatsinks. |
 | `sensor_sanity` | **Motherboard Thermal Sensor Sanity** | Iterates all thermal zones (`sysinfo::Components` + ACPI/WMI) to catch broken or shorted thermistors reporting impossible values (`<= 0°C` or `>= 125°C` like stuck `127°C` readings). |
+| `fan_rpm_ramp` | **Fan RPM & Cooling Ramp** | Polls fan tachometer (`Win32_Fan` / `hwmon`), degrading gracefully to `N/A` if OEM firmware hides RPM sensors and flagging `FAIL` if exposed sensors read `0 RPM` at `>=70°C`. |
 
 ### Group 7 — Network & Wireless (4 Tests)
 | Test ID | Name | How It Works Under the Hood |
@@ -166,6 +171,7 @@ Results from `src-tauri/src/hardware_tests.rs` (plus browser enrichments from `s
 | `wifi_stability` | **Wi-Fi Chipset, Jitter & Drop History** | Identifies wireless chipset vendor (flagging unstable/buggy chips or missing link), runs a **5-sample TCP latency jitter & packet loss burst**, and audits 7-day Windows `WLAN-AutoConfig` disconnect/drop events. |
 | `bluetooth` | **Bluetooth Controller** | Probes Windows PnP `Class Bluetooth` (`Status == OK`), `/sys/class/bluetooth` (Linux), or `SPBluetoothDataType` (macOS) to verify radio presence and clean driver binding. |
 | `dns_proxy_hijack` | **DNS Resolution, Proxy & HOSTS Hijack Check** | Checks live system DNS lookup latency (`cloudflare.com:443` / `example.com:80`), parses `C:\Windows\System32\drivers\etc\hosts` (or `/etc/hosts`) for non-localhost redirects, and inspects Windows `Internet Settings` (`ProxyEnable`, `ProxyServer`, `AutoConfigURL`) or Unix `HTTP_PROXY`/`HTTPS_PROXY` env vars. |
+| `wifi_capabilities` | **Wi-Fi Standard (5/6/6E/7) & Link Rate** | Queries `netsh wlan show interfaces` (`iw`/`SPAirPortDataType`) to report negotiated `802.11be`/`ax`/`ac`/`n`, band, channel, and Mbps link rate. |
 
 ### Group 8 — Display, Audio & Camera (4 Tests)
 | Test ID | Name | How It Works Under the Hood |
@@ -192,6 +198,7 @@ Results from `src-tauri/src/hardware_tests.rs` (plus browser enrichments from `s
 | `rtc_cmos` | **RTC / CMOS Clock & Timer Sanity** | Verifies valid system year (`>= 2024` via `chrono::Utc::now()`) and monotonic clock progression to detect dead coin-cell CMOS/RTC batteries. |
 | `whea_bsod` | **WHEA Hardware Errors & BSODs** | Counts 30-day Windows **WHEA-Logger** hardware faults, **BugCheck (BSOD)** events, **Kernel-Power ID 41** unexpected power drops, and `C:\Windows\Minidump` files (`journalctl -k` MCE / macOS `.panic` logs). |
 | `device_errors` | **Device Manager & PCIe Bus Sweep** | Sweeps every present Windows PnP device for `Status != 'OK'` or `ConfigManagerErrorCode != 0` — immediately catching dead dGPUs or Wi-Fi cards throwing **Code 10 / Code 43**. |
+| `bios_firmware_audit` | **BIOS/EC Version & Computrace Audit** | Audits BIOS vendor/version/release age, EC version, and active Computrace/Absolute tracking agents (read-only). |
 
 ### Group 11 — OS, Security & Software (8 Tests)
 | Test ID | Name | How It Works Under the Hood |
@@ -205,15 +212,16 @@ Results from `src-tauri/src/hardware_tests.rs` (plus browser enrichments from `s
 | `os_core_services` | **OS Update Stack, Firewall & Core Services** | Verifies `EventLog`, `PlugPlay`, `mpssvc` (Firewall), `wuauserv` (Windows Update), `WinDefend`, active Firewall profiles, and `RebootRequired` registry flags (or `systemctl --failed` / `socketfilterfw`). |
 | `os_app_crashes` | **14-Day App Crashes, Hangs & GPU TDR Log** | Counts 14-day **Application Error (ID 1000)**, **Application Hang (ID 1002)**, and **Display TDR reset (ID 4101)** events (`coredumpctl`/`/var/crash` on Linux, `DiagnosticReports` on macOS). |
 
-### Optional Physical Eye/Key Verification Checks (7 Tools)
+### Optional Physical Eye/Key Verification Checks (8 Tools)
 Available in the **Physical Eye/Key Check** sub-tab (`src/components/tests/`) and merged into exported reports:
-1. `DisplayTest.tsx` — Fullscreen solid colors (`Red`, `Green`, `Blue`, `White`, `Black`, `Gray`) for LCD dead pixels & backlight bleed.
-2. `KeyboardTest.tsx` — Interactive visual key matrix recording live `keydown` hits & sticky keys.
-3. `TouchpadTest.tsx` — Live cursor movement, left/middle/right click, and scroll wheel verification.
-4. `AudioTest.tsx` — Left (`L`) / Right (`R`) / Stereo channel WebAudio speaker separation check.
-5. `MicrophoneTest.tsx` — 3-second mic capture and instant audio playback.
-6. `WebcamTest.tsx` — Live mirrored camera feed inspection.
-7. `PortsTest.tsx` — Real-time polling monitor displaying AC plug/unplug and USB/audio hot-plug events.
+1. `DisplayTest.tsx` — Fullscreen solid colors (`Red`, `Green`, `Blue`, `White`, `Black`), `25/50/75% Gray`, `Magenta` OLED burn-in & backlight bleed/IPS glow guide.
+2. `KeyboardTest.tsx` — Interactive visual key matrix with live `Max NKRO` simultaneous count, `WASD + Shift + Space` combo check & `<55ms` key chatter detection.
+3. `TouchpadTest.tsx` — Continuous pointer-trail dead-zone canvas, corner clicks, two-finger scroll & pinch-to-zoom verification.
+4. `HingeBatteryCheck.tsx` — Animated lid-cable (eDP) tilt flicker bar, 90° hinge play guide & swollen battery / liquid / smoke physical STOP check.
+5. `AudioTest.tsx` — Left (`L`) / Right (`R`) / Stereo channel WebAudio speaker separation check.
+6. `MicrophoneTest.tsx` — 3-second mic capture and instant audio playback.
+7. `WebcamTest.tsx` — Live mirrored camera feed inspection.
+8. `PortsTest.tsx` — Real-time polling monitor displaying AC plug/unplug and USB/audio hot-plug events.
 
 ---
 
@@ -256,12 +264,12 @@ Creates a temporary **`64 MB`** file in `std::env::temp_dir()` (always deleted i
 
 - **Standalone Binary Optimization (`src-tauri/Cargo.toml`):**
   - `[lib] crate-type = ["rlib"]` drops unused mobile `.lib`/`.dll` build outputs.
-  - `[profile.release]` uses `opt-level = "s"`, `lto = "thin"`, `codegen-units = 1`, `panic = "abort"`, and `strip = true`, shrinking `vitalengine.exe` to **~6.17 MB**.
-  - `[profile.dev]` sets `debug = "line-tables-only"`, `incremental = false`, and disables debuginfo for `[profile.dev.package."*"]` to keep dev/test caches around **~1.77 GB**.
+  - `[profile.release]` uses `opt-level = "s"`, `lto = "thin"`, `codegen-units = 1`, `panic = "abort"`, and `strip = true`, shrinking `probiq.exe` to **~6.2 MB**.
+  - `[profile.dev]` sets `debug = "line-tables-only"`, `incremental = false`, and disables debuginfo for `[profile.dev.package."*"]` to keep dev/test caches compact.
 - **State & Report Persistence:**
-  - **UI Last-Run Cache:** `localStorage` keys `vitalengine_last_hardware_lab_v1` and `vitalengine_last_benchmarks_v1` keep results visible across restarts until the user runs a fresh suite or clicks **Reset**.
-  - **Benchmark History & AI Config:** Stored in `%APPDATA%\VitalEngine\` (`vitalengine_benchmarks.json` up to 100 runs, and `ai_config.json`).
-  - **Certificates:** Exported as self-contained `.html` (with **Hardware Component Fault Map**, component-grouped rows, **In Simple Terms** callout boxes, and Print-to-PDF styling) or `.json` via `report::export_report` (with path-traversal & extension allowlist validation).
+  - **UI Last-Run & Trend Cache:** `localStorage` keys `probiq_last_hardware_lab_v1`, `probiq_lab_history_v1`, and `probiq_last_benchmarks_v1`.
+  - **Benchmark History & AI Config:** Stored in `%APPDATA%\Probiq\` (`probiq_benchmarks.json` up to 100 runs, and `probiq_ai_settings.json`).
+  - **Certificates:** Exported as self-contained `.html` (with **Hardware Component Fault Map**, component-grouped rows, **In Simple Terms** callout boxes, and Print-to-PDF styling), `.csv`, or `.json` via `report::export_report` (with path-traversal & extension allowlist validation).
 
 ### Build & Test Commands
 ```powershell
@@ -275,7 +283,7 @@ npm run build
 cd src-tauri
 cargo test
 
-# 4. Build standalone Release EXE (~6.17 MB, zero localhost)
+# 4. Build standalone Release EXE (zero localhost)
 cargo build --release
-# Output: src-tauri/target/release/vitalengine.exe
+# Output: src-tauri/target/release/probiq.exe
 ```

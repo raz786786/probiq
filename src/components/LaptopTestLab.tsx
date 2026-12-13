@@ -9,6 +9,7 @@ import {
   Cpu,
   FileCheck2,
   HardDrive,
+  History,
   Keyboard,
   Laptop,
   Lock,
@@ -49,6 +50,7 @@ import type {
 import StatusBadge from "./StatusBadge";
 import AudioTest from "./tests/AudioTest";
 import DisplayTest from "./tests/DisplayTest";
+import HingeBatteryCheck from "./tests/HingeBatteryCheck";
 import KeyboardTest from "./tests/KeyboardTest";
 import MicrophoneTest from "./tests/MicrophoneTest";
 import PortsTest from "./tests/PortsTest";
@@ -103,6 +105,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "ssd_wear_smart", name: "SSD Wear, Hours & SMART Counters", category: "Storage (SSD / HDD)", status: "pending", summary: "Wear %, Power-On Hours, drive temp & R/W errors", details: "", metrics: [], notes: "", checked_at: null },
   { id: "nvme_pcie_bus", name: "NVMe/PCIe Bus & Storage I/O Resets", category: "Storage (SSD / HDD)", status: "pending", summary: "Bus type (NVMe/SATA/HDD) & 30d Event 129/153 I/O resets", details: "", metrics: [], notes: "", checked_at: null },
   { id: "ntfs_fs_health", name: "NTFS File System & Dirty Volume Check", category: "Storage (SSD / HDD)", status: "pending", summary: "Checks Event 55/98 FS corruption & dirty volume bit", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "ssd_tbw_endurance", name: "SSD Endurance (Wear %) & SMART Swap Check", category: "Storage (SSD / HDD)", status: "pending", summary: "Wear %, Power-On Hours vs battery cycles & media errors", details: "", metrics: [], notes: "", checked_at: null },
   // 4. Graphics (GPU)
   { id: "gpu", name: "GPU & WebGL Acceleration", category: "Graphics (GPU)", status: "pending", summary: "OS GPU driver health + automated WebGL shader check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "gpu_basic_driver", name: "GPU Driver Binding & SUBSYS Check", category: "Graphics (GPU)", status: "pending", summary: "Catches Microsoft Basic Display & SUBSYS_00000000 dead dGPU", details: "", metrics: [], notes: "", checked_at: null },
@@ -111,6 +114,8 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "battery", name: "Battery & Power Controller", category: "Power & Battery", status: "pending", summary: "Wear %, design vs full capacity, cycles & AC state", details: "", metrics: [], notes: "", checked_at: null },
   { id: "battery_stability", name: "Battery Cell & Cycle Stability", category: "Power & Battery", status: "pending", summary: "Samples cell voltage drift, temp & cycle wear", details: "", metrics: [], notes: "", checked_at: null },
   { id: "power_charger", name: "AC Charger & Power Delivery", category: "Power & Battery", status: "pending", summary: "Adapter wattage rate, voltage & charging status", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "usbc_pd_wattage", name: "USB-C PD & Charger Wattage Delivery", category: "Power & Battery", status: "pending", summary: "Reads live charging rate (W) to catch 65W/non-eMarker caps", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "battery_voltage_drop", name: "Battery Voltage Sag & Gauge Drift", category: "Power & Battery", status: "pending", summary: "Samples sudden voltage collapse & gauge jumps under load", details: "", metrics: [], notes: "", checked_at: null },
   { id: "plugged_load_drain", name: "Plugged-In Load & Charger Hold Check", category: "Power & Battery", status: "pending", summary: "Detects weak/fake brick battery drain under AC load", details: "", metrics: [], notes: "", checked_at: null },
   { id: "idle_power_drain", name: "Idle Power Draw & Wake Blockers", category: "Power & Battery", status: "pending", summary: "Detects high idle drain from awake dGPU / C-state blockers", details: "", metrics: [], notes: "", checked_at: null },
   { id: "sleep_standby", name: "Sleep & Modern Standby Drain", category: "Power & Battery", status: "pending", summary: "Detects S0 Network-Connected sleep drain bug", details: "", metrics: [], notes: "", checked_at: null },
@@ -118,11 +123,13 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "thermal", name: "Thermal & Cooling Headroom", category: "Thermals & Cooling", status: "pending", summary: "Pre/post-burst CPU sensor temperatures", details: "", metrics: [], notes: "", checked_at: null },
   { id: "thermal_throttle", name: "Sustained Thermal Throttle Check", category: "Thermals & Cooling", status: "pending", summary: "Detects dried paste or clogged fans under sustained load", details: "", metrics: [], notes: "", checked_at: null },
   { id: "sensor_sanity", name: "Motherboard Thermal Sensor Sanity", category: "Thermals & Cooling", status: "pending", summary: "Catches dead/shorted sensors reporting 0°C or 127°C", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "fan_rpm_ramp", name: "Fan RPM & Cooling Ramp", category: "Thermals & Cooling", status: "pending", summary: "Reads tachometer RPM vs temp (degrades gracefully if unexposed)", details: "", metrics: [], notes: "", checked_at: null },
   // 7. Network & Wireless
   { id: "wifi_net", name: "Wi-Fi, Ethernet & Internet", category: "Network & Wireless", status: "pending", summary: "Adapters, Wi-Fi status & live TCP latency", details: "", metrics: [], notes: "", checked_at: null },
   { id: "wifi_stability", name: "Wi-Fi Chipset, Jitter & Drop History", category: "Network & Wireless", status: "pending", summary: "Chipset vendor, 5-ping jitter/loss & 7d WLAN drops", details: "", metrics: [], notes: "", checked_at: null },
   { id: "bluetooth", name: "Bluetooth Controller", category: "Network & Wireless", status: "pending", summary: "Bluetooth radio & OS driver status", details: "", metrics: [], notes: "", checked_at: null },
   { id: "dns_proxy_hijack", name: "DNS Resolution, Proxy & HOSTS Hijack", category: "Network & Wireless", status: "pending", summary: "Checks malicious proxy/PAC, HOSTS redirects & DNS speed", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "wifi_capabilities", name: "Wi-Fi Standard (5/6/6E/7) & Link Rate", category: "Network & Wireless", status: "pending", summary: "Verifies negotiated 802.11ax/be/ac PHY mode, band & Mbps", details: "", metrics: [], notes: "", checked_at: null },
   // 8. Display, Audio & Camera
   { id: "display", name: "Display Panel & Real Refresh Rate", category: "Display, Audio & Camera", status: "pending", summary: "Monitors + measured Hz (60/120/144Hz), P3 gamut & DPR", details: "", metrics: [], notes: "", checked_at: null },
   { id: "audio_out", name: "Speakers & Acoustic Output", category: "Display, Audio & Camera", status: "pending", summary: "OS sound devices + automated 1.2kHz chirp loopback", details: "", metrics: [], notes: "", checked_at: null },
@@ -140,6 +147,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "rtc_cmos", name: "RTC / CMOS Clock & Timer Sanity", category: "Motherboard & Firmware", status: "pending", summary: "Catches dead CMOS/RTC battery & clock drift", details: "", metrics: [], notes: "", checked_at: null },
   { id: "whea_bsod", name: "WHEA Hardware Errors & BSODs", category: "Motherboard & Firmware", status: "pending", summary: "30-day WHEA-Logger, BSOD, Kernel-Power 41 & minidumps", details: "", metrics: [], notes: "", checked_at: null },
   { id: "device_errors", name: "Device Manager & PCIe Bus Sweep", category: "Motherboard & Firmware", status: "pending", summary: "Catches Code 10 / Code 43 faults across all hardware", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "bios_firmware_audit", name: "BIOS/EC Version & Computrace Audit", category: "Motherboard & Firmware", status: "pending", summary: "Checks BIOS/EC version, age & Computrace/Absolute lock", details: "", metrics: [], notes: "", checked_at: null },
   // 11. OS, Security & Software
   { id: "dpc_latency", name: "Scheduler / DPC Latency & Audio Jitter", category: "OS, Security & Software", status: "pending", summary: "Detects driver stalls causing audio crackle & stutter", details: "", metrics: [], notes: "", checked_at: null },
   { id: "biometrics", name: "Fingerprint & Biometrics Sensor", category: "OS, Security & Software", status: "pending", summary: "Checks fingerprint / IR biometric controller health", details: "", metrics: [], notes: "", checked_at: null },
@@ -187,12 +195,19 @@ const REPAIR_HINTS: Record<string, string> = {
   dns_proxy_hijack: "Active system HTTP/PAC proxy or custom HOSTS redirect found — check for malware/adware proxy hijacking.",
   os_core_services: "Core OS service (Update/Firewall/Defender/EventLog) disabled — likely broken OS debloater or tampered install.",
   os_app_crashes: "High recent app crash/hang count or Display TDR reset (4101) — driver instability, thermals, or corrupted OS.",
+  fan_rpm_ramp: "Fan reading 0 RPM at high temp — verify fan spin/airflow during load ($45–$110 replacement).",
+  ssd_tbw_endurance: "Heavy SSD endurance wear or POH mismatch vs battery cycles — verify SSD isn't swapped/worn ($50–$120).",
+  usbc_pd_wattage: "Slow USB-C charging wattage — test with full-wattage OEM charger & 100W eMarker cable.",
+  wifi_capabilities: "Legacy Wi-Fi 802.11n negotiated — update driver or check Wi-Fi card hardware.",
+  battery_voltage_drop: "Sharp battery voltage sag or gauge jump under load — battery cell aging or calibration drift ($60–$140).",
+  bios_firmware_audit: "Active Computrace agent or 4+ year old BIOS — verify ownership transfer and update firmware cleanly.",
 };
 
 const MANUAL_TESTS = [
-  { id: "display", name: "LCD Dead Pixels / Bleed (Visual)" },
-  { id: "keyboard", name: "Physical Keycaps Test" },
-  { id: "touchpad", name: "Trackpad Surface & Clicks" },
+  { id: "display", name: "LCD/OLED Dead Pixels & Burn-In" },
+  { id: "keyboard", name: "Physical Keycaps, NKRO & Chatter" },
+  { id: "touchpad", name: "Trackpad Canvas, Clicks & Pinch" },
+  { id: "hinge", name: "Hinge Play, Lid Flicker & Swelling STOP" },
   { id: "audio", name: "Left/Right Speaker Balance" },
   { id: "microphone", name: "Mic Voice Playback" },
   { id: "webcam", name: "Camera Lens Clarity" },
@@ -250,9 +265,36 @@ const ICON_MAP: Record<string, typeof Cpu> = {
   dns_proxy_hijack: Wifi,
   os_core_services: ShieldCheck,
   os_app_crashes: AlertTriangle,
+  fan_rpm_ramp: Thermometer,
+  ssd_tbw_endurance: HardDrive,
+  usbc_pd_wattage: PlugZap,
+  wifi_capabilities: Wifi,
+  battery_voltage_drop: BatteryCharging,
+  bios_firmware_audit: ShieldAlert,
 };
 
-const LAB_STORAGE_KEY = "vitalengine_last_hardware_lab_v1";
+const LAB_STORAGE_KEY = "probiq_last_hardware_lab_v1";
+const LAB_HISTORY_KEY = "probiq_lab_history_v1";
+
+interface LabHistoryEntry {
+  timestamp: string;
+  passed: number;
+  warning: number;
+  fail: number;
+  dedMin: number;
+  dedMax: number;
+}
+
+function loadLabHistory(): LabHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(LAB_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 interface SavedLabSnapshot {
   tests?: AutoRowState[];
@@ -318,6 +360,8 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
   const [identity, setIdentity] = useState<SystemIdentity | null>(initialLab.identity);
   const [inspectorNote, setInspectorNote] = useState(initialLab.inspectorNote);
   const [showReport, setShowReport] = useState(false);
+  const [labHistory, setLabHistory] = useState<LabHistoryEntry[]>(() => loadLabHistory());
+  const [showHistory, setShowHistory] = useState(false);
 
   const acousticCacheRef = useRef<Awaited<ReturnType<typeof runAutoAcousticLoopbackProbe>> | null>(null);
 
@@ -395,7 +439,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
     };
   };
 
-  const runSingle = async (id: string) => {
+  const runSingle = async (id: string): Promise<TestStatus> => {
     updateRow(id, { status: "running" });
     if (id === "audio_out" || id === "microphone") {
       acousticCacheRef.current = null;
@@ -411,12 +455,14 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
         duration_ms: enriched.duration_ms,
         checked_at: new Date().toISOString(),
       });
+      return enriched.status;
     } catch (e) {
       updateRow(id, {
         status: "fail",
         summary: `Probe error: ${String(e)}`,
         checked_at: new Date().toISOString(),
       });
+      return "fail";
     }
   };
 
@@ -429,10 +475,45 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
     acousticCacheRef.current = null;
     collectSystemIdentity().then(setIdentity).catch(() => {});
 
+    let pCount = 0;
+    let wCount = 0;
+    let fCount = 0;
+    let dMin = 0;
+    let dMax = 0;
+
     for (let i = 0; i < INITIAL_AUTO_TESTS.length; i++) {
-      await runSingle(INITIAL_AUTO_TESTS[i].id);
+      const id = INITIAL_AUTO_TESTS[i].id;
+      const st = await runSingle(id);
+      if (st === "pass") pCount++;
+      else if (st === "warning") wCount++;
+      else if (st === "fail") {
+        fCount++;
+        const cost = getPlainEnglishGuide(id).repairCostUsd;
+        if (cost) {
+          dMin += cost[0];
+          dMax += cost[1];
+        }
+      }
       setCompletedCount(i + 1);
     }
+
+    const entry: LabHistoryEntry = {
+      timestamp: new Date().toISOString(),
+      passed: pCount,
+      warning: wCount,
+      fail: fCount,
+      dedMin: dMin,
+      dedMax: dMax,
+    };
+    setLabHistory((prev) => {
+      const next = [entry, ...prev].slice(0, 20);
+      try {
+        localStorage.setItem(LAB_HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
 
     setRunningAll(false);
     onToast(`All ${INITIAL_AUTO_TESTS.length} automated hardware tests completed. Buyer & Repair Verdict ready.`);
@@ -480,6 +561,16 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
       })
       .slice(0, 6);
 
+    let dedMin = 0;
+    let dedMax = 0;
+    for (const item of failedItems) {
+      const cost = getPlainEnglishGuide(item.id).repairCostUsd;
+      if (cost) {
+        dedMin += cost[0];
+        dedMax += cost[1];
+      }
+    }
+
     if (failedItems.length > 0) {
       return {
         tier: "WALK AWAY / HARDWARE FAULT",
@@ -487,6 +578,8 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
         bg: "rgba(220, 38, 38, 0.1)",
         border: "rgba(220, 38, 38, 0.35)",
         Icon: XOctagon,
+        dedMin,
+        dedMax,
         message: `${failedItems.length} critical hardware failure(s) detected: ${failedItems
           .map((f) => f.name)
           .join(", ")}.`,
@@ -500,6 +593,8 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
         bg: "rgba(217, 119, 6, 0.1)",
         border: "rgba(217, 119, 6, 0.35)",
         Icon: AlertTriangle,
+        dedMin: 0,
+        dedMax: 0,
         message: `${warnItems.length} caution flag(s) found (${warnItems
           .map((w) => w.name)
           .slice(0, 4)
@@ -513,6 +608,8 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
       bg: "rgba(22, 163, 74, 0.1)",
       border: "rgba(22, 163, 74, 0.35)",
       Icon: CheckCircle2,
+      dedMin: 0,
+      dedMax: 0,
       message: `${stats.passed} automated subsystem checks passed with 0 critical errors and 0 warnings.`,
       advice: [],
     };
@@ -659,6 +756,35 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
                 <li key={i}>{line}</li>
               ))}
             </ul>
+          )}
+          <div className="pl-8 flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
+            <span>
+              {buyerVerdict.dedMax > 0 && (
+                <strong style={{ color: "var(--red)" }}>
+                  Estimated Price Deduction Sheet: ${buyerVerdict.dedMin}–${buyerVerdict.dedMax} USD ·{" "}
+                </strong>
+              )}
+              Scope: A pass means no fault occurred during this inspection run; intermittent issues may require longer stress or MemTest86.
+            </span>
+            {labHistory.length > 0 && (
+              <button
+                type="button"
+                className="btn-secondary py-0.5 px-2 text-[11px]"
+                onClick={() => setShowHistory((s) => !s)}
+              >
+                <History size={11} /> {showHistory ? "Hide" : "History"} ({labHistory.length})
+              </button>
+            )}
+          </div>
+          {showHistory && labHistory.length > 0 && (
+            <div className="pl-8 pt-1 space-y-1 text-[11px] font-mono-num" style={{ color: "var(--text-secondary)" }}>
+              {labHistory.slice(0, 6).map((h, i) => (
+                <div key={i}>
+                  {new Date(h.timestamp).toLocaleString()} — {h.passed}P · {h.warning}W · {h.fail}F
+                  {h.dedMax > 0 ? ` (Est. Repair $${h.dedMin}–$${h.dedMax})` : ""}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
@@ -950,14 +1076,25 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
                                     }}
                                   >
                                     <div
-                                      className="font-semibold"
+                                      className="font-semibold flex flex-wrap items-center justify-between gap-2"
                                       style={{ color: isFail ? "var(--red)" : "var(--yellow)" }}
                                     >
-                                      In Simple Terms: {guide.meaning}
+                                      <span>In Simple Terms: {guide.meaning}</span>
+                                      {guide.repairCostUsd && guide.repairCostUsd[1] > 0 && (
+                                        <span className="font-mono-num text-[11px]">
+                                          Est. Repair: ${guide.repairCostUsd[0]}–${guide.repairCostUsd[1]}
+                                        </span>
+                                      )}
                                     </div>
                                     <div style={{ color: "var(--text-primary)" }}>
                                       <strong>What to do:</strong> {guide.action}
                                     </div>
+                                    {guide.fixSteps && guide.fixSteps.length > 0 && (
+                                      <div className="pt-0.5" style={{ color: "var(--text-secondary)" }}>
+                                        <strong>Fix Order (Cheapest First):</strong>{" "}
+                                        {guide.fixSteps.map((st, idx) => `${idx + 1}) ${st}`).join(" → ")}
+                                      </div>
+                                    )}
                                   </div>
                                 );
                               })()}
@@ -1030,7 +1167,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
               color: "var(--text-secondary)",
             }}
           >
-            <strong>Why these 7 optional visual tools exist:</strong> Controllers, speakers, mic, webcam frames, and refresh rates are already tested automatically in the <strong>Automated Ledger ({tests.length})</strong> tab. Use these optional tools only if you want to visually inspect LCD glass dead pixels, physical keycap feel, or hinge/port wobble by hand.
+            <strong>Why these {MANUAL_TESTS.length} optional physical tools exist:</strong> Controllers, speakers, mic, webcam frames, and refresh rates are already tested automatically in the <strong>Automated Ledger ({tests.length})</strong> tab. Use these tools to inspect LCD/OLED burn-in, NKRO/chatter, touchpad dead zones, hinge/lid-cable flicker, and physical battery swelling.
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -1105,6 +1242,27 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
                   },
                 }));
                 onToast(`Manual touchpad check recorded: ${status.toUpperCase()}`);
+              }}
+            />
+          )}
+          {manualId === "hinge" && (
+            <HingeBatteryCheck
+              onComplete={(status, summary, details) => {
+                setManualResults((p) => ({
+                  ...p,
+                  manual_hinge: {
+                    id: "manual_hinge",
+                    name: "Physical Hinge, Lid Flicker & Battery Swell Check",
+                    category: "Display, Audio & Camera",
+                    kind: "interactive",
+                    status,
+                    summary,
+                    details,
+                    notes: "",
+                    checked_at: new Date().toISOString(),
+                  },
+                }));
+                onToast(`Manual hinge & body check recorded: ${status.toUpperCase()}`);
               }}
             />
           )}

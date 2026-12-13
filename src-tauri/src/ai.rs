@@ -12,9 +12,9 @@ fn ai_config_path() -> PathBuf {
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("VitalEngine");
+    let dir = base.join("Probiq");
     let _ = fs::create_dir_all(&dir);
-    dir.join("vitalengine_ai_settings.json")
+    dir.join("probiq_ai_settings.json")
 }
 
 pub fn get_ai_config() -> AiConfig {
@@ -80,7 +80,7 @@ pub fn offline_diagnostic_reply(prompt: &str) -> String {
     let q = prompt.to_lowercase();
 
     let mut sections = vec![format!(
-        "**VitalEngine Local Advisor** (Health Score: **{}/100 · Grade {}**)",
+        "**Probiq Local Advisor** (Health Score: **{}/100 · Grade {}**)",
         diag.health_score, diag.grade
     )];
 
@@ -182,10 +182,10 @@ pub async fn send_ai_message(
         );
 
         let system_prefix = if hw_context.is_empty() {
-            "You are VitalEngine AI, an expert cross-platform hardware diagnostic engineer.".to_string()
+            "You are Probiq AI, an expert cross-platform hardware diagnostic engineer.".to_string()
         } else {
             format!(
-                "You are VitalEngine AI, an expert cross-platform hardware diagnostic engineer.\n\n{}",
+                "You are Probiq AI, an expert cross-platform hardware diagnostic engineer.\n\n{}",
                 hw_context
             )
         };
@@ -263,9 +263,9 @@ pub async fn send_ai_message(
     let mut api_messages = vec![json!({
         "role": "system",
         "content": if hw_context.is_empty() {
-            "You are VitalEngine AI, an expert cross-platform hardware diagnostic engineer.".to_string()
+            "You are Probiq AI, an expert cross-platform hardware diagnostic engineer.".to_string()
         } else {
-            format!("You are VitalEngine AI, an expert cross-platform hardware diagnostic engineer.\n\n{}", hw_context)
+            format!("You are Probiq AI, an expert cross-platform hardware diagnostic engineer.\n\n{}", hw_context)
         }
     })];
 
@@ -312,7 +312,7 @@ mod tests {
     #[test]
     fn offline_advisor_produces_diagnostic_report() {
         let reply = offline_diagnostic_reply("Check my battery and storage health");
-        assert!(reply.contains("VitalEngine Local Advisor"));
+        assert!(reply.contains("Probiq Local Advisor"));
         assert!(reply.contains("Power & Battery"));
         assert!(reply.contains("Storage Volumes"));
     }

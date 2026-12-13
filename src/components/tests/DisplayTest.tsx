@@ -12,7 +12,10 @@ const PATTERNS = [
   { name: "Pure Blue", bg: "#0000ff", desc: "Inspect for dead blue subpixels" },
   { name: "Pure White", bg: "#ffffff", desc: "Inspect for dark dust spots, tint, or yellowing" },
   { name: "Pure Black", bg: "#000000", desc: "Inspect for bright stuck pixels & IPS backlight bleed" },
-  { name: "50% Gray", bg: "#808080", desc: "Inspect panel uniformity & vertical banding" },
+  { name: "25% Gray", bg: "#404040", desc: "OLED burn-in, vertical banding & near-black uniformity" },
+  { name: "50% Gray", bg: "#808080", desc: "Inspect panel uniformity, pressure mura & retention" },
+  { name: "75% Gray", bg: "#bfbfbf", desc: "Check bright panel bruising & taskbar ghosting" },
+  { name: "Magenta (OLED)", bg: "#ff00ff", desc: "Exposes worn OLED blue/red subpixel burn-in ghosts" },
   {
     name: "RGB Gradient",
     bg: "linear-gradient(90deg, #000000, #ff0000, #00ff00, #0000ff, #ffffff)",
@@ -110,6 +113,19 @@ export default function DisplayTest({ onComplete }: DisplayTestProps) {
             Exit Fullscreen (Esc)
           </button>
         )}
+      </div>
+
+      <div
+        className="p-2.5 rounded-lg text-xs"
+        style={{
+          background: "var(--bg-primary)",
+          border: "1px solid var(--border)",
+          color: "var(--text-secondary)",
+        }}
+      >
+        <strong>Inspection Tip:</strong> Wipe dust off first (dust mimics dead pixels).{" "}
+        <strong>IPS glow</strong> shifts as you tilt your head; <strong>backlight bleed</strong> stays fixed.{" "}
+        Temporary image retention fades in minutes; <strong>OLED burn-in</strong> stays permanent.
       </div>
 
       <div className="flex flex-wrap gap-2">

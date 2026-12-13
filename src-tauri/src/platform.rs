@@ -302,7 +302,7 @@ pub fn collect_battery_health() -> BatteryHealth {
 
             let status = if health_pct >= 80.0 {
                 "pass"
-            } else if health_pct >= 60.0 {
+            } else if health_pct >= 70.0 {
                 "warning"
             } else {
                 "fail"
@@ -506,7 +506,7 @@ pub fn run_storage_quick_probe() -> StorageProbeResult {
     let test_size_mb: usize = 16;
     let total_bytes = test_size_mb * 1024 * 1024;
     let temp_path: PathBuf = std::env::temp_dir().join(format!(
-        "vitalengine_disk_probe_{}.tmp",
+        "probiq_disk_probe_{}.tmp",
         Utc::now().timestamp_nanos_opt().unwrap_or(0)
     ));
 

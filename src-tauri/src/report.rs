@@ -162,7 +162,7 @@ pub fn render_html_report(report: &LaptopReport) -> String {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>VitalEngine Laptop Inspection Report — {}</title>
+<title>Probiq Laptop Inspection Report — {}</title>
 <style>
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 32px; }}
   .container {{ max-width: 980px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 32px; box-shadow: 0 8px 30px rgba(15,23,42,0.06); }}
@@ -192,7 +192,7 @@ pub fn render_html_report(report: &LaptopReport) -> String {
 <div class="container">
   <div class="header">
     <div>
-      <h1>VitalEngine Laptop Inspection Certificate</h1>
+      <h1>Probiq Laptop Inspection Certificate</h1>
       <div class="muted">Report ID: {} · Generated: {} · Verdict: <strong>{}</strong></div>
     </div>
     <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
@@ -233,6 +233,7 @@ pub fn render_html_report(report: &LaptopReport) -> String {
       {}
     </tbody>
   </table>
+  <p class="muted" style="margin-top:14px;">Scope Disclaimer: A pass indicates no fault was triggered during this inspection session. Intermittent or load-dependent faults may require extended testing.</p>
 </div>
 </body>
 </html>"#,
@@ -280,7 +281,31 @@ fn default_export_path(report_id: &str, ext: &str) -> PathBuf {
         })
         .unwrap_or_else(std::env::temp_dir);
 
-    base.join(format!("vitalengine_report_{}.{}", report_id, ext))
+    base.join(format!("Probiq_Report_{}.{}", report_id, ext))
+}
+
+fn csv_cell(val: &str) -> String {
+    let escaped = val.replace('"', "\"\"");
+    format!("\"{}\"", escaped)
+}
+
+pub fn render_csv_report(report: &LaptopReport) -> String {
+    let mut out = String::from("Category,Subsystem,Kind,Status,Summary,Details,PlainExplanation,Notes,CheckedAt\n");
+    for t in &report.tests {
+        out.push_str(&format!(
+            "{},{},{},{},{},{},{},{},{}\n",
+            csv_cell(&t.category),
+            csv_cell(&t.name),
+            csv_cell(&t.kind),
+            csv_cell(&t.status),
+            csv_cell(&t.summary),
+            csv_cell(&t.details),
+            csv_cell(&t.plain_explanation),
+            csv_cell(&t.notes),
+            csv_cell(t.checked_at.as_deref().unwrap_or("")),
+        ));
+    }
+    out
 }
 
 pub fn export_report(
@@ -295,6 +320,7 @@ pub fn export_report(
             serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?,
         ),
         "html" => ("html", render_html_report(&report)),
+        "csv" => ("csv", render_csv_report(&report)),
         other => return Err(format!("Unsupported export format: {}", other)),
     };
 
@@ -405,7 +431,7 @@ mod tests {
     #[test]
     fn html_report_escapes_and_summarizes() {
         let html = render_html_report(&sample_report());
-        assert!(html.contains("VitalEngine Laptop Inspection Certificate"));
+        assert!(html.contains("Probiq Laptop Inspection Certificate"));
         assert!(html.contains("Hardware Component Fault Map"));
         assert!(html.contains("In Simple Terms:"));
         assert!(html.contains("ThinkPad X1"));
@@ -416,7 +442,7 @@ mod tests {
 
     #[test]
     fn json_export_round_trip_writes_file() {
-        let temp_file = std::env::temp_dir().join("vitalengine_unit_test_report.json");
+        let temp_file = std::env::temp_dir().join("probiq_unit_test_report.json");
         let res = export_report(
             sample_report(),
             "json".to_string(),
@@ -444,7 +470,7 @@ mod tests {
             .any(|e| {
                 e.file_name()
                     .to_string_lossy()
-                    .starts_with("vitalengine_disk_probe_")
+                    .starts_with("probiq_disk_probe_")
             });
         assert!(!leftover);
     }

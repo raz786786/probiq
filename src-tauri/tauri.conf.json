@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "VitalEngine",
+  "productName": "Probiq",
   "version": "2.0.0",
-  "identifier": "com.dekcheck.vitalengine",
+  "identifier": "com.probiq.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "VitalEngine — Hardware Diagnostics & Laptop Test Lab",
+        "title": "Probiq — Know What's Inside",
         "width": 1280,
         "height": 820,
         "minWidth": 960,

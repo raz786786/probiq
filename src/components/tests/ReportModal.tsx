@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, FileJson, FileText, X } from "lucide-react";
+import { Download, ExternalLink, FileJson, FileSpreadsheet, FileText, X } from "lucide-react";
 import { getPlainEnglishGuide } from "../../data/plainEnglishGuides";
 import { exportLaptopReport } from "../../services/backend";
 import type { LaptopReport } from "../../types/hardware";
@@ -19,6 +19,20 @@ export default function ReportModal({ report, onClose, onToast }: ReportModalPro
   const warnings = report.tests.filter((t) => t.status === "warning").length;
   const failed = report.tests.filter((t) => t.status === "fail").length;
   const pending = report.tests.length - passed - warnings - failed;
+
+  const estRepair = report.tests
+    .filter((t) => t.status === "fail")
+    .reduce(
+      (acc, t) => {
+        const c = getPlainEnglishGuide(t.id).repairCostUsd;
+        if (c) {
+          acc[0] += c[0];
+          acc[1] += c[1];
+        }
+        return acc;
+      },
+      [0, 0]
+    );
 
   const groupedComponents = (() => {
     const order = [
@@ -51,7 +65,7 @@ export default function ReportModal({ report, onClose, onToast }: ReportModalPro
     });
   })();
 
-  const handleExport = async (format: "html" | "json") => {
+  const handleExport = async (format: "html" | "json" | "csv") => {
     setExporting(true);
     try {
       const res = await exportLaptopReport(report, format, true);
@@ -80,7 +94,7 @@ export default function ReportModal({ report, onClose, onToast }: ReportModalPro
           style={{ borderColor: "var(--border)" }}
         >
           <div>
-            <h2 className="text-lg font-bold">Laptop Inspection Report</h2>
+            <h2 className="text-lg font-bold">Probiq Laptop Inspection Report</h2>
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
               {report.identity.manufacturer} {report.identity.model} · Report #{report.report_id}
             </p>
@@ -142,6 +156,51 @@ export default function ReportModal({ report, onClose, onToast }: ReportModalPro
             </div>
             <div>
               <strong>Memory:</strong> {report.identity.total_memory_gb.toFixed(1)} GB
+            </div>
+          </div>
+
+          {estRepair[1] > 0 && (
+            <div
+              className="p-3 rounded-xl text-xs"
+              style={{
+                background: "rgba(220, 38, 38, 0.08)",
+                border: "1px solid rgba(220, 38, 38, 0.35)",
+              }}
+            >
+              <strong style={{ color: "var(--red)" }}>
+                Price Deduction Sheet (Est. Repair Budget): ${estRepair[0]}–${estRepair[1]} USD
+              </strong>{" "}
+              <span style={{ color: "var(--text-secondary)" }}>
+                (catalogue estimate across failed subsystems; varies by region/model)
+              </span>
+            </div>
+          )}
+
+          <div
+            className="p-3 rounded-xl text-xs space-y-1.5"
+            style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}
+          >
+            <div className="font-semibold">OEM Warranty &amp; Ownership Lookup (Manual Entry — Never Auto-Sent)</div>
+            <div className="flex flex-wrap gap-3">
+              {[
+                { name: "Dell", url: "https://www.dell.com/support/home" },
+                { name: "Lenovo", url: "https://pcsupport.lenovo.com/warrantylookup" },
+                { name: "HP", url: "https://support.hp.com/us-en/check-warranty" },
+                { name: "Apple Coverage", url: "https://checkcoverage.apple.com/" },
+                { name: "ASUS", url: "https://www.asus.com/support/warranty-status-inquiry/" },
+                { name: "Acer", url: "https://www.acer.com/us-en/support/warranty" },
+              ].map((oem) => (
+                <a
+                  key={oem.name}
+                  href={oem.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 underline"
+                  style={{ color: "var(--accent)" }}
+                >
+                  {oem.name} <ExternalLink size={11} />
+                </a>
+              ))}
             </div>
           </div>
 
@@ -257,12 +316,22 @@ export default function ReportModal({ report, onClose, onToast }: ReportModalPro
               <Download size={14} /> Saved to: <code>{savedPath}</code>
             </div>
           )}
+          <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            Scope Disclaimer: A pass indicates no fault occurred during this inspection run; intermittent faults may require extended testing.
+          </div>
         </div>
 
         <div
           className="flex flex-wrap items-center justify-end gap-3 px-6 py-4 border-t"
           style={{ borderColor: "var(--border)" }}
         >
+          <button
+            className="btn-secondary"
+            disabled={exporting}
+            onClick={() => handleExport("csv")}
+          >
+            <FileSpreadsheet size={15} /> Export CSV
+          </button>
           <button
             className="btn-secondary"
             disabled={exporting}
