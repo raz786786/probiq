@@ -1,0 +1,55 @@
+mod ai;
+mod benchmarks;
+mod commands;
+mod diagnostics;
+mod hardware_tests;
+mod models;
+mod network;
+mod platform;
+mod report;
+mod utilities;
+
+use benchmarks::StressState;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(StressState::default())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::get_system_overview,
+            commands::get_live_telemetry,
+            commands::get_battery_health,
+            commands::run_storage_quick_probe,
+            commands::run_thermal_burst_probe,
+            commands::run_connectivity_probe,
+            commands::collect_system_identity,
+            commands::export_laptop_report,
+            commands::render_laptop_report_html,
+            commands::get_reference_scores,
+            commands::run_cpu_benchmark,
+            commands::run_ram_benchmark,
+            commands::run_storage_benchmark,
+            commands::save_benchmark_run,
+            commands::load_benchmark_history,
+            commands::clear_benchmark_history,
+            commands::start_cpu_stress,
+            commands::stop_cpu_stress,
+            commands::is_stress_running,
+            commands::run_full_diagnostics,
+            commands::list_utilities,
+            commands::run_utility,
+            commands::kill_process,
+            commands::ping_host,
+            commands::scan_ports,
+            commands::run_speed_test,
+            commands::get_ai_config,
+            commands::save_ai_config,
+            commands::send_ai_message,
+            commands::run_hardware_test,
+            commands::run_all_hardware_tests,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running VitalEngine");
+}

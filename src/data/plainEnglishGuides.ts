@@ -1,0 +1,322 @@
+export interface PlainEnglishGuide {
+  meaning: string;
+  action: string;
+}
+
+/**
+ * Everyday, non-technical explanations and next steps for all 50 automated
+ * hardware/OS checks so any buyer or user can understand warnings and failures.
+ */
+export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
+  cpu: {
+    meaning:
+      "Your main processor (CPU) ran slower than expected or showed abnormal speeds during the quick workload.",
+    action:
+      "Plug in the charger, set Windows Power Mode to Balanced/Best Performance, close heavy background apps, and test again.",
+  },
+  cpu_simd_fpu: {
+    meaning:
+      "The processor made a math rounding mistake during precision calculations — this can cause random app crashes or file glitches.",
+    action:
+      "Reset any CPU overclock or undervolt back to factory defaults in BIOS. If it still fails on stock settings, avoid buying this laptop.",
+  },
+  bd_prochot_clock: {
+    meaning:
+      "The laptop is stuck in an ultra-slow emergency speed limit (around 0.4–0.8 GHz), making everything lag painfully.",
+    action:
+      "This is usually caused by a wrong/cheap power charger, a loose charger pin, or a faulty motherboard sensor. Test with an original charger or skip this unit.",
+  },
+  ram: {
+    meaning:
+      "Memory (RAM) data verification found errors or sluggish speed — damaged RAM causes sudden blue screens, freezes, and corrupted files.",
+    action:
+      "If RAM is replaceable, reseating or replacing the faulty memory stick fixes it. If RAM is soldered onto the board, do not buy this laptop.",
+  },
+  ram_topology: {
+    meaning:
+      "Memory is running in single-channel mode (one stick) instead of dual-channel (two sticks), cutting graphics and CPU speed noticeably.",
+    action:
+      "Check if a spare RAM slot is free so you can add a matching stick later for much smoother performance.",
+  },
+  upgradeability: {
+    meaning:
+      "This laptop has 8 GB or less RAM with no empty slot left to add more in the future.",
+    action:
+      "Make sure 8 GB is enough for your daily tasks (web browsing, office apps), or look for a 16 GB or upgradeable model.",
+  },
+  ram_leak_commit: {
+    meaning:
+      "Memory is almost completely full right now, forcing Windows to use the slower storage drive as overflow (causing stutters and slowdowns).",
+    action:
+      "Close heavy browser tabs or background apps and re-test. If it fills up again right after a fresh reboot, check for a misbehaving startup program.",
+  },
+  storage: {
+    meaning:
+      "The SSD or hard drive failed a read/write speed check, had a data error, or is nearly out of free space.",
+    action:
+      "If the drive is over 90% full, free up space and re-run. If a data error occurred, back up important files immediately — the drive may need replacement.",
+  },
+  ssd_sustained_throttle: {
+    meaning:
+      "The SSD starts fast but drops sharply during a longer file write — common in cheap drives without cache or drives overheating inside the laptop.",
+    action:
+      "Expect slower performance when copying large videos or installing big games. Ensure the drive isn't overheating during long transfers.",
+  },
+  ssd_wear_smart: {
+    meaning:
+      "The storage drive's built-in health meter shows heavy lifetime wear, overheating, or hardware read/write errors.",
+    action:
+      "A worn SSD can fail suddenly and lose data. Back up files right away and factor the cost of a new SSD into the repair or purchase price.",
+  },
+  nvme_pcie_bus: {
+    meaning:
+      "Windows recorded storage connection timeouts (the drive briefly stopped responding and had to be reset by the system), or a slow spinning HDD is installed.",
+    action:
+      "Back up important data first. This points to a loose/failing SSD, bad cable, or aging hard drive — budget for a drive check or replacement.",
+  },
+  ntfs_fs_health: {
+    meaning:
+      "Windows logged file system warnings or errors on the drive, which usually happens after unsafe forced shutdowns or an unstable drive.",
+    action:
+      "Back up your files, open Command Prompt as Administrator, and run 'chkdsk /scan' to check for and repair file system corruption.",
+  },
+  gpu: {
+    meaning:
+      "The graphics chip or its video driver did not initialize properly, which affects video playback, screen smoothness, and games.",
+    action:
+      "Install the latest official Intel/AMD/NVIDIA graphics driver from the laptop maker, then re-test.",
+  },
+  gpu_basic_driver: {
+    meaning:
+      "Windows is using a bare-bones fallback display driver or showing a blank GPU ID — a classic sign of missing drivers or a dead dedicated graphics chip.",
+    action:
+      "Install official graphics drivers. If a dedicated NVIDIA/AMD GPU still shows an error code or blank ID afterward, avoid buying — motherboard repair is costly.",
+  },
+  gpu_vram_stress: {
+    meaning:
+      "The graphics driver crashed and restarted recently, or failed a graphics memory texture check.",
+    action:
+      "Update graphics drivers and check laptop temperatures. Repeated driver resets often mean an overheating or failing graphics chip.",
+  },
+  battery: {
+    meaning:
+      "The battery holds noticeably less charge than when it was brand new (high wear), so unplugged battery life will be short.",
+    action:
+      "Ask the seller for a discount to cover a replacement battery, or replace the battery pack if keeping the laptop.",
+  },
+  battery_stability: {
+    meaning:
+      "The battery shows a high number of charge cycles, elevated heat, or uneven voltage, meaning its cells are aging.",
+    action:
+      "Expect faster battery drain over the coming months and keep a battery replacement in mind.",
+  },
+  power_charger: {
+    meaning:
+      "The charger is currently unplugged or not delivering expected power/voltage to the laptop.",
+    action:
+      "Plug in the original power adapter firmly and re-run this check to verify the charging port and power brick work.",
+  },
+  plugged_load_drain: {
+    meaning:
+      "Even with the charger plugged in, the battery is losing charge under workload — meaning the charger isn't strong enough or the charging port is faulty.",
+    action:
+      "Verify you are using the genuine, correct-wattage charger (not an under-powered phone/USB-C brick), or inspect the DC charging port.",
+  },
+  idle_power_drain: {
+    meaning:
+      "The laptop is using unusually high battery power even while sitting idle, which drains the battery quickly on the go.",
+    action:
+      "Check Task Manager or background apps (or a dedicated GPU staying awake) that prevent the laptop from entering power-saving sleep states.",
+  },
+  sleep_standby: {
+    meaning:
+      "Modern Standby keeps Wi-Fi active during sleep, which can wake the laptop inside a backpack and make it hot with a dead battery.",
+    action:
+      "Turn off 'Network connectivity in Standby' in Windows Power settings or use Hibernate instead of Sleep when traveling.",
+  },
+  thermal: {
+    meaning:
+      "The processor ran very hot during a short burst of work, meaning heat isn't leaving the laptop efficiently.",
+    action:
+      "Make sure cooling vents aren't blocked by dust or a soft bed/pillow. If it still runs hot on a flat desk, the fans likely need cleaning.",
+  },
+  thermal_throttle: {
+    meaning:
+      "Under steady work, the CPU had to slow itself down to keep from overheating — a sign of dust-clogged fans or dried-out thermal paste.",
+    action:
+      "Factor in a fan cleaning and fresh thermal paste service (routine maintenance on older laptops) or avoid if fans are broken.",
+  },
+  sensor_sanity: {
+    meaning:
+      "A motherboard temperature sensor is reporting impossible numbers (like 0°C or 127°C), which can trick cooling fans into running wrong.",
+    action:
+      "Try updating the laptop's BIOS. If impossible readings remain, a motherboard thermal sensor may be damaged.",
+  },
+  wifi_net: {
+    meaning:
+      "Wi-Fi or internet connection could not be reached right now, or no wireless network card responded.",
+    action:
+      "Make sure Airplane Mode is off and you are connected to Wi-Fi, then click Run on this test again.",
+  },
+  wifi_stability: {
+    meaning:
+      "Your Wi-Fi connection showed high lag spikes, dropped data packets, or recent wireless driver disconnects.",
+    action:
+      "Move closer to the router or update Wi-Fi drivers. Frequent disconnects right next to the router can mean a loose antenna wire or failing Wi-Fi card.",
+  },
+  bluetooth: {
+    meaning:
+      "The Bluetooth radio wasn't detected or its driver is disabled/reporting an issue.",
+    action:
+      "Enable Bluetooth in Windows Settings or install the Bluetooth driver from the manufacturer's support page.",
+  },
+  dns_proxy_hijack: {
+    meaning:
+      "A hidden web proxy or custom website redirect (HOSTS file) is active, or internet name lookups are blocked — common with leftover adware or corporate locks.",
+    action:
+      "Check Windows Proxy Settings and turn off unknown proxies, scan for malware/adware, or reset Windows Network settings if unintentional.",
+  },
+  display: {
+    meaning:
+      "The screen controller reported a driver issue or could not verify panel refresh details cleanly.",
+    action:
+      "Update the display driver and open 'Physical Eye/Key Check' above to visually check the screen for dead pixels or bright spots.",
+  },
+  audio_out: {
+    meaning:
+      "Speakers or audio output devices had an issue, or the sound driver is missing/disabled.",
+    action:
+      "Check Windows sound output settings, ensure speakers aren't muted, and update audio drivers. You can also test Left/Right balance in the manual check tab.",
+  },
+  microphone: {
+    meaning:
+      "No active microphone input responded or microphone access is turned off in privacy settings.",
+    action:
+      "Check Windows Settings -> Privacy & Security -> Microphone, ensure the mic switch/key isn't muted, and update the audio driver.",
+  },
+  webcam: {
+    meaning:
+      "The built-in webcam did not respond, has a physical privacy slider closed, or its camera permission is turned off.",
+    action:
+      "Slide open any physical camera shutter on the bezel, check the keyboard camera toggle key, and allow Camera access in Windows Privacy settings.",
+  },
+  keyboard: {
+    meaning:
+      "The keyboard controller reported a driver error or failed to enumerate normally.",
+    action:
+      "Open the 'Physical Eye/Key Check' tab and press every key individually to make sure no keys are dead or double-typing.",
+  },
+  touchpad: {
+    meaning:
+      "The trackpad/touchpad hardware didn't respond normally or was toggled off.",
+    action:
+      "Press the touchpad enable shortcut key (often Fn + F6/F7/F9) or check Windows Touchpad settings, then test clicking and scrolling.",
+  },
+  usb_ports: {
+    meaning:
+      "One or more USB ports or internal USB controllers reported an error or stopped responding.",
+    action:
+      "Plug a mouse or USB flash drive into every physical USB port to find out which port is dead or loose.",
+  },
+  thunderbolt_usbc: {
+    meaning:
+      "The USB-C / Thunderbolt fast-port controller reported a driver or connection error.",
+    action:
+      "Update Thunderbolt/USB4 drivers and test charging/display output using a known working USB-C cable.",
+  },
+  firmware: {
+    meaning:
+      "System motherboard details or the TPM security chip didn't report properly (TPM is required for Windows 11 and security features).",
+    action:
+      "Check BIOS settings to make sure TPM / Security Device is enabled if you plan to run Windows 11.",
+  },
+  acpi_ec_errors: {
+    meaning:
+      "Windows logged power/motherboard controller timeouts, which can cause random fan glitches, charging quirks, or sleep issues.",
+    action:
+      "Update the laptop's BIOS from the manufacturer's website to see if the controller errors stop.",
+  },
+  bios_age_virt: {
+    meaning:
+      "The BIOS firmware is quite old, virtualization is turned off, or the motherboard serial number is blank (common after a third-party board repair).",
+    action:
+      "Verify the serial number matches the sticker on the bottom of the laptop and update the BIOS if it's several years out of date.",
+  },
+  rtc_cmos: {
+    meaning:
+      "The laptop's internal clock date looks wrong, which happens when the tiny motherboard clock battery (CMOS) is dead or BIOS wasn't set.",
+    action:
+      "Set the correct date and time, shut down completely for 5 minutes, and turn it back on. If the clock resets again, the CMOS battery needs replacing.",
+  },
+  whea_bsod: {
+    meaning:
+      "Windows recorded recent critical hardware crashes (Blue Screens or unexpected power losses) in the last 30 days — a major warning sign of unstable parts.",
+    action:
+      "Unless this happened once from a forced power-button shutdown, treat frequent crashes as a red flag for faulty RAM, SSD, or motherboard.",
+  },
+  device_errors: {
+    meaning:
+      "One or more internal hardware parts (like Wi-Fi, graphics, or audio) is marked as broken or disabled in Windows Device Manager (Error Code 10 or 43).",
+    action:
+      "Open Device Manager to see which device has a yellow warning icon. Try reinstalling its driver; if Code 43 remains on a GPU or Wi-Fi card, hardware may be defective.",
+  },
+  dpc_latency: {
+    meaning:
+      "A background driver is stalling Windows briefly, which can cause audio crackling, mouse stutters, or video choppiness.",
+    action:
+      "Update your Wi-Fi, audio, and graphics drivers, and test again while plugged in to see if stuttering disappears.",
+  },
+  biometrics: {
+    meaning:
+      "The fingerprint reader or Windows Hello face sensor reported an error.",
+    action:
+      "Update the fingerprint/biometric driver and try registering a fingerprint in Windows Sign-in options.",
+  },
+  bitlocker_mdm: {
+    meaning:
+      "This laptop is still linked to a company/school management account (MDM/Domain) or has drive encryption locked — if wiped, it could lock you out.",
+    action:
+      "Do NOT buy a used laptop while corporate MDM is still enrolled. Ask the seller to completely remove their company/school account and verify a clean reset.",
+  },
+  secure_boot: {
+    meaning:
+      "UEFI Secure Boot is turned off, leaving the startup process less protected against tampering and blocking some games/anti-cheat or Windows 11 features.",
+    action:
+      "Enable Secure Boot inside the BIOS security menu if you want standard factory protection.",
+  },
+  os_activation: {
+    meaning:
+      "Windows is not activated, or is using an unofficial/temporary volume license crack that can expire and stop working later.",
+    action:
+      "Ask the seller for proof of a genuine Windows license or plan to wipe and clean-install Windows using a valid key.",
+  },
+  boot_security_tamper: {
+    meaning:
+      "Built-in antivirus is disabled, unsigned driver Test Mode is turned on, or custom hosts redirects were found — signs of tampered software.",
+    action:
+      "If buying a used laptop, perform a full clean Windows reinstall from a Microsoft USB drive before logging into any personal accounts.",
+  },
+  os_core_services: {
+    meaning:
+      "Essential Windows protections like Windows Update, Firewall, Defender, or system logs are turned off or broken (common in stripped/unofficial Windows builds).",
+    action:
+      "Turn Windows Firewall and Updates back on, or reinstall clean official Windows so the laptop receives security patches normally.",
+  },
+  os_app_crashes: {
+    meaning:
+      "Programs have been crashing repeatedly over the past 14 days, or the graphics driver unexpectedly reset.",
+    action:
+      "Update Windows and device drivers. If apps still crash constantly during normal use, suspect corrupted Windows files or unstable RAM.",
+  },
+};
+
+export function getPlainEnglishGuide(id: string): PlainEnglishGuide {
+  return (
+    PLAIN_ENGLISH_GUIDES[id] ?? {
+      meaning:
+        "This hardware or software check flagged a problem or warning that needs attention.",
+      action:
+        "Click Run on this item to re-check, update related drivers/settings, or inspect this part before buying.",
+    }
+  );
+}
