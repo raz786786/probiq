@@ -1,29 +1,33 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { matchModelBaseline, MODEL_BASELINES } from "../src/data/modelBaselines.ts";
+import { lookupNpuTops } from "../src/data/npuModels.ts";
 import { getOemDiagnosticsGuide } from "../src/data/oemDiagnostics.ts";
 import {
   formatRepairCost,
   getPlainEnglishGuide,
   getRepairCostRange,
 } from "../src/data/plainEnglishGuides.ts";
+import { computeShipAgeMonths } from "../src/services/warrantyApi.ts";
 import {
   classifyFanAcoustic,
+  classifySpeakerDistortion,
   getVramSampleRegions,
   summarizeBand,
 } from "../src/utils/diagnosticsLogic.ts";
 
 describe("Probiq frontend domain logic", () => {
-  it("matches curated laptop baselines without silent fallback when unknown", () => {
+  it("matches curated laptop baselines with P10-P90 bands and zero silent fallback", () => {
     const t480 = matchModelBaseline("20L5CTO1WW ThinkPad T480", "i5-8350U");
     assert.ok(t480);
     assert.equal(t480.id, "thinkpad-t480");
     assert.ok(t480.knownTraps.length >= 2);
     assert.equal(t480.solderedRam, false);
+    assert.equal(t480.batteryWearP10P90.length, 2);
 
     const unknown = matchModelBaseline("Nonexistent Brand Model XYZ", "Generic CPU");
     assert.equal(unknown, null);
-    assert.equal(MODEL_BASELINES.length, 9);
+    assert.equal(MODEL_BASELINES.length, 12);
   });
 
   it("maps OEM diagnostics guides cleanly and uses 'other' for unknown vendors", () => {
@@ -71,5 +75,23 @@ describe("Probiq frontend domain logic", () => {
 
     const flatAirflow = summarizeBand([-54, -53, -52, -51], "Mid", "250-900");
     assert.equal(classifyFanAcoustic(low, flatAirflow, highMid, quietWhine).kind, "airflow");
+  });
+
+  it("classifies blown speaker cone vs loose grille vs DPC vs DSP clipping", () => {
+    assert.equal(classifySpeakerDistortion(["hz100", "hz440"], false, false).kind, "blown_cone");
+    assert.equal(classifySpeakerDistortion(["hz1000"], false, false).kind, "loose_grille");
+    assert.equal(classifySpeakerDistortion([], true, false).kind, "dpc_driver");
+    assert.equal(classifySpeakerDistortion([], false, true).kind, "dsp_clipping");
+    assert.equal(classifySpeakerDistortion([], false, false).kind, "clean");
+  });
+
+  it("looks up NPU vendor TOPS figures and computes warranty ship age months", () => {
+    assert.equal(lookupNpuTops("Intel Core Ultra 7 258V")?.vendorTops, 48);
+    assert.equal(lookupNpuTops("AMD Ryzen AI 9 HX 370")?.vendorTops, 50);
+    assert.equal(lookupNpuTops("Intel Core i5-8350U"), null);
+
+    const now = Date.parse("2026-12-14T00:00:00Z");
+    const ageMonths = computeShipAgeMonths("2025-10-14T00:00:00Z", now);
+    assert.ok(ageMonths !== null && ageMonths >= 13.5 && ageMonths <= 14.5);
   });
 });

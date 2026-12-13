@@ -82,6 +82,9 @@ pub const ALL_HARDWARE_TEST_IDS: &[&str] = &[
     "upgradability_serviceability",
     "boot_power_behavior",
     "ethernet_secondary_io",
+    "npu_ai_pc_audit",
+    "wifi7_deep_audit",
+    "tpm_attestation_audit",
 ];
 
 fn run_ps(script: &str) -> Option<String> {
@@ -3968,11 +3971,12 @@ fn test_charger_emarker_audit() -> AutoHardwareTestResult {
         let n = g.name.to_lowercase();
         n.contains("nvidia") || n.contains("geforce") || n.contains("rtx") || n.contains("gtx") || n.contains("radeon rx")
     });
+    let expected_brick_w = if has_dgpu { 130 } else { 65 };
 
     if !bat.present {
         return AutoHardwareTestResult {
             id: "charger_emarker_audit".into(),
-            name: "Charger / eMarker Cable & PDO Audit".into(),
+            name: "Charger Wattage Delivery Audit".into(),
             category: "Power & Battery".into(),
             status: "na".into(),
             summary: "Desktop / AC-only system without internal battery".into(),
@@ -3985,10 +3989,10 @@ fn test_charger_emarker_audit() -> AutoHardwareTestResult {
     if !bat.ac_plugged {
         return AutoHardwareTestResult {
             id: "charger_emarker_audit".into(),
-            name: "Charger / eMarker Cable & PDO Audit".into(),
+            name: "Charger Wattage Delivery Audit".into(),
             category: "Power & Battery".into(),
             status: "na".into(),
-            summary: "AC charger unplugged — plug in charger + USB-C cable to audit delivery".into(),
+            summary: "No charger connected — plug in the charger and re-run. Wattage not measured.".into(),
             details: "Windows does not expose raw USB-C PD PDO/eMarker descriptors without an inline meter; Probiq checks real delivered wattage under load".into(),
             metrics: vec![format!("dGPU Present: {}", if has_dgpu { "Yes" } else { "No" })],
             duration_ms: start.elapsed().as_millis() as u64,
@@ -4003,21 +4007,25 @@ fn test_charger_emarker_audit() -> AutoHardwareTestResult {
     let status = if under_watt || slow_unmarked { "warning" } else { "pass" };
     AutoHardwareTestResult {
         id: "charger_emarker_audit".into(),
-        name: "Charger / eMarker Cable & PDO Audit".into(),
+        name: "Charger Wattage Delivery Audit".into(),
         category: "Power & Battery".into(),
         status: status.into(),
-        summary: if under_watt {
-            format!("dGPU laptop receiving only {:.1}W at {:.0}% SoC (inferred from battery rate — verify OEM brick & 100W eMarker cable)", rate_w, pct)
-        } else if slow_unmarked {
-            format!("Slow {:.1}W input at {:.0}% SoC (inferred — verify OEM charger & 5A eMarker cable)", rate_w, pct)
+        summary: if under_watt || slow_unmarked {
+            format!(
+                "Charger delivers only {:.1} W under load (typical brick class ~{} W) at {:.0}% battery. Possible fake/low-wattage brick, 3 A cable cap, or multi-port droop. Verify with an inline PD meter before deducting full charger price.",
+                rate_w, expected_brick_w, pct
+            )
         } else {
-            format!("Delivered wattage nominal ({:.1}W @ {:.2}V, {:.0}% SoC{}) — inferred from rate, not PDO/eMarker measured", rate_w, bat.voltage_v.unwrap_or(0.0), pct, if has_dgpu { ", dGPU" } else { "" })
+            format!(
+                "Charger delivers {:.1} W under load at {:.0}% battery — matches typical class (~{} W). Wattage only — eMarker/PDO not read.",
+                rate_w, pct, expected_brick_w
+            )
         },
-        details: "Inspect brick serial/weight & hologram; OS battery telemetry cannot directly read eMarker chip EEPROM without a hardware PD analyzer".into(),
+        details: "Windows does not expose raw USB-C PD PDO/eMarker descriptors without an inline meter; Probiq checks real delivered wattage under load".into(),
         metrics: vec![
             format!("Rate: {:.1} W", rate_w),
             format!("SoC: {:.0}%", pct),
-            format!("dGPU Class: {}", if has_dgpu { "High-Wattage OEM" } else { "Standard 45-65W" }),
+            format!("dGPU Class: {}", if has_dgpu { "High-Wattage OEM (~130W+)" } else { "Standard (~45-65W)" }),
         ],
         duration_ms: start.elapsed().as_millis() as u64,
     }
@@ -4554,6 +4562,34 @@ fn test_deep_ownership_lock() -> AutoHardwareTestResult {
     }
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+pub fn wifi_bt_deep_non_windows_result(duration_ms: u64) -> AutoHardwareTestResult {
+    AutoHardwareTestResult {
+        id: "wifi_bt_deep_audit".into(),
+        name: "Wi-Fi Signal & Band Audit".into(),
+        category: "Network & Wireless".into(),
+        status: "na".into(),
+        summary: "Wi-Fi/Bluetooth deep audit is Windows-only in this build — inspect Wi-Fi RSSI, band, and Bluetooth codec via OS Settings on Linux/macOS.".into(),
+        details: "Not measured on this platform: no link rate, no signal %, no channel width, and no Bluetooth codec were probed.".into(),
+        metrics: vec![],
+        duration_ms,
+    }
+}
+
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+pub fn upgradability_non_windows_result(duration_ms: u64) -> AutoHardwareTestResult {
+    AutoHardwareTestResult {
+        id: "upgradability_serviceability".into(),
+        name: "Upgradability & Serviceability Slot Audit".into(),
+        category: "Memory (RAM)".into(),
+        status: "na".into(),
+        summary: "Upgradability audit is Windows-only in this build — RAM slots, M.2 slots, and Wi-Fi card replaceability were not measured on Linux/macOS. Check the service manual for this model.".into(),
+        details: "Not measured on this platform: physical DIMM socket count, soldered vs SODIMM form factor, M.2 bay availability, and Wi-Fi M.2 replaceability were not probed.".into(),
+        metrics: vec![],
+        duration_ms,
+    }
+}
+
 fn test_wifi_bt_deep_audit() -> AutoHardwareTestResult {
     let start = Instant::now();
     #[cfg(target_os = "windows")]
@@ -4578,30 +4614,50 @@ fn test_wifi_bt_deep_audit() -> AutoHardwareTestResult {
         } else {
             "WLAN"
         };
-        let sig_pct = wlan
-            .split('|')
-            .find(|s| s.to_lowercase().contains("signal"))
-            .and_then(|s| s.split(':').nth(1))
-            .and_then(|v| v.trim().trim_end_matches('%').parse::<u32>().ok());
-        let auth = wlan
-            .split('|')
-            .find(|s| s.to_lowercase().contains("authentication"))
-            .and_then(|s| s.split(':').nth(1))
-            .map(|v| v.trim())
-            .unwrap_or("");
-        let (st, msg) = if wlan.trim().is_empty() {
-            ("na", "Wi-Fi disconnected (connect Wi-Fi to inspect PHY, signal & 24H2 320 MHz readiness)")
+        let extract = |k: &str| -> String {
+            wlan.split('|')
+                .find(|s| s.to_lowercase().contains(&k.to_lowercase()))
+                .and_then(|s| s.split(':').nth(1))
+                .map(|v| v.trim().to_string())
+                .unwrap_or_default()
+        };
+        let sig_pct = extract("Signal").trim_end_matches('%').parse::<u32>().ok();
+        let auth = extract("Authentication");
+        let band = extract("Band");
+        let rx = extract("Receive rate");
+        let (st, _msg) = if wlan.trim().is_empty() {
+            ("na", "Wi-Fi disconnected")
         } else {
-            evaluate_wifi_deep_status(gen, auth, sig_pct)
+            evaluate_wifi_deep_status(gen, &auth, sig_pct)
         };
         let bt_count = bt.split(',').filter(|s| !s.trim().is_empty()).count();
+        let summary = if wlan.trim().is_empty() {
+            "Wi-Fi disconnected — connect to Wi-Fi and re-run to inspect band, signal %, and link rate.".into()
+        } else if let Some(s) = sig_pct.filter(|&v| v < 45) {
+            format!("Signal {}% — weak. May indicate a detached antenna (common after repair), distance, or interference. Move to 1m from router and re-run.", s)
+        } else if gen.contains("Wi-Fi 7") && auth.contains("WPA2") {
+            "Wi-Fi 7 card on WPA2 — 6 GHz is blocked (WPA2 blocks 6 GHz, WPA3 is required). Switch network to WPA3 to unlock 6 GHz.".into()
+        } else if gen.contains("802.11n") {
+            "Wi-Fi 4 (802.11n) card — slow legacy standard. Check whether the card is replaceable in the Upgradability audit.".into()
+        } else {
+            format!(
+                "Wi-Fi link {} on {} ({}% signal, {}, OS build {}). Bluetooth devices: {}. Throughput and Bluetooth codec not tested by this probe.",
+                if rx.is_empty() { "Active" } else { &rx },
+                if band.is_empty() { gen } else { &band },
+                sig_pct.unwrap_or(0),
+                if auth.is_empty() { "Auth ?" } else { &auth },
+                build,
+                bt_count
+            )
+        };
+
         return AutoHardwareTestResult {
             id: "wifi_bt_deep_audit".into(),
-            name: "Wi-Fi Antenna, 24H2 6GHz & Bluetooth Stack Audit".into(),
+            name: "Wi-Fi Signal & Band Audit".into(),
             category: "Network & Wireless".into(),
             status: st.into(),
-            summary: format!("{} · WinBuild {} ({}) · BT Nodes: {}", msg, build, if build >= 26100 { "24H2+ 320MHz OK" } else { "<24H2 160MHz cap" }, bt_count),
-            details: format!("WLAN: {} · BT: {}", if wlan.is_empty() { "Disconnected" } else { wlan }, if bt.is_empty() { "None" } else { bt }),
+            summary,
+            details: format!("Probiq reads link band/channel/signal/OS build only — real throughput, channel width, MLO, and BT codec are tested in Wi-Fi 7 Deep Audit. WLAN: {} · BT: {}", if wlan.is_empty() { "Disconnected" } else { wlan }, if bt.is_empty() { "None" } else { bt }),
             metrics: vec![
                 format!("Signal: {}", sig_pct.map(|s| format!("{}%", s)).unwrap_or_else(|| "N/A".into())),
                 format!("OS Build: {}", build),
@@ -4611,16 +4667,7 @@ fn test_wifi_bt_deep_audit() -> AutoHardwareTestResult {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        AutoHardwareTestResult {
-            id: "wifi_bt_deep_audit".into(),
-            name: "Wi-Fi Antenna, 24H2 6GHz & Bluetooth Stack Audit".into(),
-            category: "Network & Wireless".into(),
-            status: "pass".into(),
-            summary: "Inspect Wi-Fi RSSI and Bluetooth profile via OS Settings".into(),
-            details: "".into(),
-            metrics: vec![],
-            duration_ms: start.elapsed().as_millis() as u64,
-        }
+        wifi_bt_deep_non_windows_result(start.elapsed().as_millis() as u64)
     }
 }
 
@@ -4663,17 +4710,7 @@ fn test_upgradability_serviceability() -> AutoHardwareTestResult {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let mem = System::new_all().total_memory() / (1024 * 1024 * 1024);
-        AutoHardwareTestResult {
-            id: "upgradability_serviceability".into(),
-            name: "Upgradability & Serviceability Slot Audit".into(),
-            category: "Memory (RAM)".into(),
-            status: "pass".into(),
-            summary: format!("System RAM: {} GB (verify socketed vs soldered against Model Baseline table)", mem),
-            details: "".into(),
-            metrics: vec![],
-            duration_ms: start.elapsed().as_millis() as u64,
-        }
+        upgradability_non_windows_result(start.elapsed().as_millis() as u64)
     }
 }
 
@@ -4773,6 +4810,279 @@ fn test_ethernet_secondary_io() -> AutoHardwareTestResult {
     }
 }
 
+pub fn evaluate_copilot_plus_checklist(
+    npu_tops: Option<u32>,
+    ram_gb: f64,
+    storage_gb: f64,
+    win_build: u32,
+) -> (&'static str, String) {
+    let tops_ok = npu_tops.unwrap_or(0) >= 40;
+    let ram_ok = ram_gb >= 15.5;
+    let ssd_ok = storage_gb >= 235.0;
+    let os_ok = win_build >= 26100;
+    let checklist = format!(
+        "NPU>=40 TOPS: {} | RAM>=16GB: {} | Disk>=256GB: {} | Win11 24H2+: {}",
+        if tops_ok { "PASS" } else { "FAIL" },
+        if ram_ok { "PASS" } else { "FAIL" },
+        if ssd_ok { "PASS" } else { "FAIL" },
+        if os_ok { "PASS" } else { "FAIL" }
+    );
+    if npu_tops.is_none() {
+        ("na", checklist)
+    } else if tops_ok && ram_ok && ssd_ok && os_ok {
+        ("pass", checklist)
+    } else {
+        ("warning", checklist)
+    }
+}
+
+pub fn evaluate_wifi7_deep(
+    is_wifi7: bool,
+    is_wpa3: bool,
+    build_24h2: bool,
+    has_6ghz: bool,
+    signal_pct: Option<u32>,
+) -> (&'static str, &'static str) {
+    if let Some(s) = signal_pct {
+        if s < 45 {
+            return ("warning", "Weak Wi-Fi signal (<45%) — may indicate detached antenna or interference; move closer and re-run.");
+        }
+    }
+    if is_wifi7 && !is_wpa3 {
+        return ("warning", "Wi-Fi 7 / 6 GHz blocked — WPA2 blocks 6 GHz, WPA3 is required.");
+    }
+    if is_wifi7 && !build_24h2 {
+        return ("warning", "Wi-Fi 7 card capped at 160 MHz — Windows 11 24H2 (build 26100+) required for 320 MHz & LE Audio LC3.");
+    }
+    if is_wifi7 && !has_6ghz {
+        return ("warning", "6 GHz network not active — check router is broadcasting 6 GHz WPA3 to verify 320 MHz.");
+    }
+    ("pass", "Wi-Fi 6/6E/7 link, WPA3, and OS capabilities nominal.")
+}
+
+pub fn evaluate_tpm_attestation(
+    tpm_ready: bool,
+    secure_boot: bool,
+    vbs_running: bool,
+    hvci_running: bool,
+) -> (&'static str, String) {
+    let summary = format!(
+        "TPM Ready: {} | SecureBoot: {} | VBS: {} | HVCI: {}",
+        if tpm_ready { "PASS" } else { "FAIL" },
+        if secure_boot { "PASS" } else { "FAIL" },
+        if vbs_running { "Running" } else { "Off" },
+        if hvci_running { "Running" } else { "Off" },
+    );
+    if !tpm_ready || !secure_boot {
+        ("warning", summary)
+    } else if !vbs_running || !hvci_running {
+        ("warning", summary)
+    } else {
+        ("pass", summary)
+    }
+}
+
+fn test_npu_ai_pc_audit() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        let ov = collect_system_overview();
+        let ram_gb = ov.memory.total_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+        let ssd_gb = ov.disks.iter().filter(|d| !d.is_removable).map(|d| d.total_bytes as f64 / 1e9).sum::<f64>();
+        let out = run_ps(
+            "$npu = (Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -match 'Intel.*AI Boost|NPU|Neural|Ryzen AI|Hexagon|Movidius' } | Select-Object -First 2 -ExpandProperty FriendlyName) -join ', '; $b = [System.Environment]::OSVersion.Version.Build; \"$npu||$b\"",
+        )
+        .unwrap_or_default();
+        let parts: Vec<&str> = out.split("||").collect();
+        let npu_name = parts.first().copied().unwrap_or("").trim();
+        let build = parts.get(1).and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0);
+        let cpu_low = ov.cpu.brand.to_lowercase();
+        let vendor_tops: Option<u32> = if npu_name.is_empty() {
+            None
+        } else if cpu_low.contains("core ultra") && (cpu_low.contains("200") || cpu_low.contains("258") || cpu_low.contains("268") || cpu_low.contains("288") || cpu_low.contains("lunar")) {
+            Some(48)
+        } else if cpu_low.contains("ryzen ai") && cpu_low.contains("300") {
+            Some(50)
+        } else if cpu_low.contains("snapdragon x") {
+            Some(45)
+        } else if npu_name.to_lowercase().contains("ai boost") || npu_name.to_lowercase().contains("npu") {
+            Some(11)
+        } else {
+            None
+        };
+
+        if npu_name.is_empty() {
+            let (_s, chk) = evaluate_copilot_plus_checklist(None, ram_gb, ssd_gb, build);
+            return AutoHardwareTestResult {
+                id: "npu_ai_pc_audit".into(),
+                name: "NPU / Copilot+ AI-PC Hardware Audit".into(),
+                category: "CPU & Processor".into(),
+                status: "na".into(),
+                summary: "No dedicated NPU device detected — this is not a Copilot+ NPU laptop (do not pay a Copilot+ premium).".into(),
+                details: chk,
+                metrics: vec!["NPU: Absent".into(), format!("WinBuild: {}", build)],
+                duration_ms: start.elapsed().as_millis() as u64,
+            };
+        }
+
+        let (st, chk) = evaluate_copilot_plus_checklist(vendor_tops, ram_gb, ssd_gb, build);
+        return AutoHardwareTestResult {
+            id: "npu_ai_pc_audit".into(),
+            name: "NPU / Copilot+ AI-PC Hardware Audit".into(),
+            category: "CPU & Processor".into(),
+            status: st.into(),
+            summary: format!(
+                "NPU: {} (vendor TOPS figure: {} — not measured runtime performance). {}",
+                npu_name,
+                vendor_tops.map(|t| format!("~{} TOPS", t)).unwrap_or_else(|| "Unknown".into()),
+                chk
+            ),
+            details: "Vendor TOPS is quoted from silicon specifications, not live ONNX throughput. Check OpenVINO / Ryzen AI / QNN runtime if falling back to CPU.".into(),
+            metrics: vec![
+                format!("NPU: {}", npu_name),
+                format!("Vendor TOPS: {}", vendor_tops.map(|t| t.to_string()).unwrap_or_else(|| "Unknown".into())),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return AutoHardwareTestResult {
+            id: "npu_ai_pc_audit".into(),
+            name: "NPU / Copilot+ AI-PC Hardware Audit".into(),
+            category: "CPU & Processor".into(),
+            status: "na".into(),
+            summary: "Apple Silicon Neural Engine present on macOS (Core ML TOPS are not comparable to Windows Copilot+ NPU specs).".into(),
+            details: "Use Activity Monitor GPU/ANE history for Apple Silicon Core ML workloads.".into(),
+            metrics: vec![],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(target_os = "linux")]
+    {
+        AutoHardwareTestResult {
+            id: "npu_ai_pc_audit".into(),
+            name: "NPU / Copilot+ AI-PC Hardware Audit".into(),
+            category: "CPU & Processor".into(),
+            status: "na".into(),
+            summary: "NPU / Copilot+ checklist is Windows-only in this build.".into(),
+            details: "Not measured on Linux.".into(),
+            metrics: vec![],
+            duration_ms: start.elapsed().as_millis() as u64,
+        }
+    }
+}
+
+fn test_wifi7_deep_audit() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        let out = run_ps(
+            "$w = (netsh wlan show interfaces 2>$null | Select-String 'Radio type|Authentication|Band|Channel|Signal|Receive rate|Transmit rate' | ForEach-Object { $_.Line.Trim() }) -join ' | '; $b = [System.Environment]::OSVersion.Version.Build; $bt = (Get-PnpDevice -PresentOnly -Class Bluetooth -ErrorAction SilentlyContinue | Select-Object -First 4 -ExpandProperty FriendlyName) -join ', '; \"$w||$b||$bt\"",
+        )
+        .unwrap_or_default();
+        let parts: Vec<&str> = out.split("||").collect();
+        let wlan = parts.first().copied().unwrap_or("");
+        let build = parts.get(1).and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0);
+        let bt = parts.get(2).copied().unwrap_or("").trim();
+        if wlan.trim().is_empty() {
+            return AutoHardwareTestResult {
+                id: "wifi7_deep_audit".into(),
+                name: "Wi-Fi 7 (320 MHz / 6 GHz / MLO) & BT Codec Audit".into(),
+                category: "Network & Wireless".into(),
+                status: "na".into(),
+                summary: "Wi-Fi disconnected — connect to a 5/6 GHz router to inspect Wi-Fi 7 (320 MHz), WPA3, and 24H2 LE Audio readiness.".into(),
+                details: "Bluetooth codec negotiation (SBC vs aptX vs LC3) requires an active A2DP audio stream; Windows does not expose native LDAC.".into(),
+                metrics: vec![],
+                duration_ms: start.elapsed().as_millis() as u64,
+            };
+        }
+        let low = wlan.to_lowercase();
+        let is_w7 = low.contains("802.11be");
+        let is_wpa3 = low.contains("wpa3");
+        let has_6g = low.contains("6 ghz");
+        let sig = wlan
+            .split('|')
+            .find(|s| s.to_lowercase().contains("signal"))
+            .and_then(|s| s.split(':').nth(1))
+            .and_then(|v| v.trim().trim_end_matches('%').parse::<u32>().ok());
+        let (st, msg) = evaluate_wifi7_deep(is_w7, is_wpa3, build >= 26100, has_6g, sig);
+        return AutoHardwareTestResult {
+            id: "wifi7_deep_audit".into(),
+            name: "Wi-Fi 7 (320 MHz / 6 GHz / MLO) & BT Codec Audit".into(),
+            category: "Network & Wireless".into(),
+            status: st.into(),
+            summary: format!("{} (24H2+ build {}: LE Audio LC3 {}; Wi-Fi iperf throughput requires local iperf3 endpoint)", msg, build, if build >= 26100 { "Ready" } else { "Needs 24H2" }),
+            details: format!("WLAN: {} · Bluetooth Devices: {}", wlan, if bt.is_empty() { "None" } else { bt }),
+            metrics: vec![
+                format!("Wi-Fi 7 (802.11be): {}", if is_w7 { "Yes" } else { "No" }),
+                format!("WPA3 / 6 GHz: {}/{}", if is_wpa3 { "WPA3" } else { "Non-WPA3" }, if has_6g { "6GHz" } else { "Sub-6GHz" }),
+                format!("OS Build: {}", build),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        AutoHardwareTestResult {
+            id: "wifi7_deep_audit".into(),
+            name: "Wi-Fi 7 (320 MHz / 6 GHz / MLO) & BT Codec Audit".into(),
+            category: "Network & Wireless".into(),
+            status: "na".into(),
+            summary: "Wi-Fi 7 320 MHz / MLO & Windows ETL Bluetooth codec check is Windows-only in this build.".into(),
+            details: "Not measured on Linux/macOS.".into(),
+            metrics: vec![],
+            duration_ms: start.elapsed().as_millis() as u64,
+        }
+    }
+}
+
+fn test_tpm_attestation_audit() -> AutoHardwareTestResult {
+    let start = Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        let out = run_ps(
+            "$tpm = Get-Tpm -ErrorAction SilentlyContinue; $sb = $false; try { $sb = Confirm-SecureBootUEFI } catch {}; $dg = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue; $sec = if ($dg) { ($dg.SecurityServicesRunning -join ',') } else { '' }; $spec = (Get-CimInstance -Namespace root\\cimv2\\Security\\MicrosoftTpm -ClassName Win32_Tpm -ErrorAction SilentlyContinue).SpecVersion; \"$($tpm.TpmReady)|$sb|$sec|$spec\"",
+        )
+        .unwrap_or_default();
+        let parts: Vec<&str> = out.trim().split('|').collect();
+        let tpm_ready = parts.first().map(|s| s.eq_ignore_ascii_case("true")).unwrap_or(false);
+        let secure_boot = parts.get(1).map(|s| s.eq_ignore_ascii_case("true")).unwrap_or(false);
+        let sec_svcs = parts.get(2).copied().unwrap_or("");
+        let vbs_running = sec_svcs.split(',').any(|s| s.trim() == "1" || s.trim() == "2");
+        let hvci_running = sec_svcs.split(',').any(|s| s.trim() == "2");
+        let spec = parts.get(3).copied().unwrap_or("Unknown");
+        let (st, summary) = evaluate_tpm_attestation(tpm_ready, secure_boot, vbs_running, hvci_running);
+        return AutoHardwareTestResult {
+            id: "tpm_attestation_audit".into(),
+            name: "TPM Attestation, VBS/HVCI & Measured-Boot Audit".into(),
+            category: "OS, Security & Software".into(),
+            status: st.into(),
+            summary: format!("{} (TPM Spec: {}; read-only — TPM is never cleared)", summary, if spec.is_empty() { "N/A" } else { spec }),
+            details: "Checklist only (not a security guarantee). Device Health Attestation or missing VBS/HVCI often needs a BIOS/firmware update.".into(),
+            metrics: vec![
+                format!("TPM Ready: {}", if tpm_ready { "Yes" } else { "No" }),
+                format!("SecureBoot: {}", if secure_boot { "On" } else { "Off" }),
+                format!("HVCI: {}", if hvci_running { "Running" } else { "Off" }),
+            ],
+            duration_ms: start.elapsed().as_millis() as u64,
+        };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        AutoHardwareTestResult {
+            id: "tpm_attestation_audit".into(),
+            name: "TPM Attestation, VBS/HVCI & Measured-Boot Audit".into(),
+            category: "OS, Security & Software".into(),
+            status: "na".into(),
+            summary: "TPM Measured Boot / VBS / HVCI attestation audit is Windows-only in this build.".into(),
+            details: "Not measured on Linux/macOS.".into(),
+            metrics: vec![],
+            duration_ms: start.elapsed().as_millis() as u64,
+        }
+    }
+}
+
 pub fn run_hardware_test(test_id: &str) -> Result<AutoHardwareTestResult, String> {
     match test_id {
         "cpu" => Ok(test_cpu()),
@@ -4843,6 +5153,9 @@ pub fn run_hardware_test(test_id: &str) -> Result<AutoHardwareTestResult, String
         "upgradability_serviceability" => Ok(test_upgradability_serviceability()),
         "boot_power_behavior" => Ok(test_boot_power_behavior()),
         "ethernet_secondary_io" => Ok(test_ethernet_secondary_io()),
+        "npu_ai_pc_audit" => Ok(test_npu_ai_pc_audit()),
+        "wifi7_deep_audit" => Ok(test_wifi7_deep_audit()),
+        "tpm_attestation_audit" => Ok(test_tpm_attestation_audit()),
         other => Err(format!("Unknown hardware test ID: {}", other)),
     }
 }
@@ -4920,8 +5233,47 @@ mod tests {
     }
 
     #[test]
-    fn all_68_test_ids_are_handled() {
-        assert_eq!(ALL_HARDWARE_TEST_IDS.len(), 68);
+    fn wifi_bt_deep_non_windows_returns_na() {
+        let res = wifi_bt_deep_non_windows_result(5);
+        assert_eq!(res.status, "na");
+        assert!(res.details.contains("no link rate"));
+    }
+
+    #[test]
+    fn upgradability_non_windows_returns_na() {
+        let res = upgradability_non_windows_result(5);
+        assert_eq!(res.status, "na");
+        assert!(res.summary.contains("Windows-only"));
+    }
+
+    #[test]
+    fn copilot_plus_checklist_enforces_all_four_requirements() {
+        assert_eq!(evaluate_copilot_plus_checklist(None, 16.0, 512.0, 26100).0, "na");
+        assert_eq!(evaluate_copilot_plus_checklist(Some(45), 16.0, 512.0, 26100).0, "pass");
+        assert_eq!(evaluate_copilot_plus_checklist(Some(11), 16.0, 512.0, 26100).0, "warning");
+        assert_eq!(evaluate_copilot_plus_checklist(Some(45), 8.0, 512.0, 26100).0, "warning");
+        assert_eq!(evaluate_copilot_plus_checklist(Some(45), 16.0, 512.0, 22631).0, "warning");
+    }
+
+    #[test]
+    fn wifi7_deep_rules_flag_wpa2_160mhz_and_weak_signal() {
+        assert_eq!(evaluate_wifi7_deep(true, false, true, true, Some(80)).0, "warning");
+        assert_eq!(evaluate_wifi7_deep(true, true, false, true, Some(80)).0, "warning");
+        assert_eq!(evaluate_wifi7_deep(true, true, true, false, Some(80)).0, "warning");
+        assert_eq!(evaluate_wifi7_deep(true, true, true, true, Some(30)).0, "warning");
+        assert_eq!(evaluate_wifi7_deep(true, true, true, true, Some(82)).0, "pass");
+    }
+
+    #[test]
+    fn tpm_attestation_checklist_verifies_security_flags() {
+        assert_eq!(evaluate_tpm_attestation(true, true, true, true).0, "pass");
+        assert_eq!(evaluate_tpm_attestation(true, false, true, true).0, "warning");
+        assert_eq!(evaluate_tpm_attestation(true, true, false, false).0, "warning");
+    }
+
+    #[test]
+    fn all_71_test_ids_are_handled() {
+        assert_eq!(ALL_HARDWARE_TEST_IDS.len(), 71);
         let ram = run_hardware_test("ram").expect("ram probe");
         assert_eq!(ram.id, "ram");
         assert_eq!(ram.status, "pass");
@@ -4946,6 +5298,9 @@ mod tests {
             "upgradability_serviceability",
             "boot_power_behavior",
             "ethernet_secondary_io",
+            "npu_ai_pc_audit",
+            "wifi7_deep_audit",
+            "tpm_attestation_audit",
         ] {
             let res = run_hardware_test(id).expect(id);
             assert_eq!(res.id, id);

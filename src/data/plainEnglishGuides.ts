@@ -37,7 +37,7 @@ export function formatRepairCost(
 
 /**
  * Everyday, non-technical explanations, cost-ordered fix steps, and repair-cost
- * estimates across all 68 automated hardware/OS checks.
+ * estimates across all 71 automated hardware/OS checks.
  */
 export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
   cpu: {
@@ -460,9 +460,9 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
   },
   charger_emarker_audit: {
     meaning:
-      "The laptop is drawing much lower power than expected for its GPU/class, pointing to a generic copy charger brick or a cheap USB-C cable missing a 100W eMarker chip.",
+      "Charger Wattage Delivery Audit: Probiq measures the wattage this charger actually delivers under load. It does not read the cable's eMarker chip or the charger's PDO list — Windows does not expose those without an inline PD meter.",
     action:
-      "Ask for the heavy OEM adapter (e.g. 65W/135W/180W) and avoid lightweight generic bricks that overheat or cause battery drain while plugged in.",
+      "Ask for the heavy OEM adapter matching the laptop's brick label (e.g. 65W/135W/180W), or test with an inline USB-C PD meter before deducting full charger cost.",
     fixSteps: [
       "Test with seller's original heavy OEM brick & thick USB-C cable",
       "Budget for OEM charger ($35–$90 / PKR 5.5k–16k)",
@@ -520,9 +520,9 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
   },
   wifi_bt_deep_audit: {
     meaning:
-      "Wi-Fi signal is very weak (<45% near router — loose antenna wire), WPA2 blocks 6 GHz/Wi-Fi 7, or OS build is older than Windows 11 24H2 (capped at 160 MHz).",
+      "Wi-Fi Signal & Band Audit: Probiq reads the negotiated Wi-Fi link (band, channel, signal %, link Mbps) and the OS build. It does not measure real throughput, channel width, MLO, or the Bluetooth audio codec — those are covered in Wi-Fi 7 Deep Audit.",
     action:
-      "Test right next to a 5/6 GHz router; if signal remains low, inspect internal M.2 antenna snap connectors and update wireless drivers.",
+      "Test right next to a 5/6 GHz router; if signal remains low (<45%), inspect internal M.2 antenna snap connectors and update wireless drivers.",
     repairCostUsd: [20, 55],
     repairCostPkr: [3500, 9500],
   },
@@ -549,6 +549,30 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
       "Try a verified Cat6 Ethernet cable and check Device Manager for the SD card reader, IR camera, and biometric sensor.",
     repairCostUsd: [25, 70],
     repairCostPkr: [4000, 12000],
+  },
+  npu_ai_pc_audit: {
+    meaning:
+      "Checks dedicated AI processor (NPU) presence, vendor TOPS class, 16 GB RAM, 256 GB SSD, and Windows 11 24H2 Copilot+ prerequisites.",
+    action:
+      "If no >=40 TOPS NPU is detected, do not pay a 'Copilot+ AI PC' price premium. Update Intel NPU / AMD Ryzen AI / QNN drivers if present.",
+    repairCostUsd: [0, 0],
+    repairCostPkr: [0, 0],
+  },
+  wifi7_deep_audit: {
+    meaning:
+      "Wi-Fi 7 / 6 GHz deep capability audit found 6 GHz blocked by WPA2, 320 MHz width capped on pre-24H2 Windows, or weak signal.",
+    action:
+      "Switch router security to WPA3, update to Windows 11 24H2+, and re-run iperf3 against a LAN endpoint to confirm real throughput.",
+    repairCostUsd: [20, 55],
+    repairCostPkr: [3500, 9500],
+  },
+  tpm_attestation_audit: {
+    meaning:
+      "Checks TPM readiness, UEFI Secure Boot, VBS, and HVCI memory integrity without ever clearing TPM keys.",
+    action:
+      "Enable Secure Boot, TPM, and VBS/Core Isolation in BIOS/Windows Security — missing attestation often requires a BIOS firmware update.",
+    repairCostUsd: [0, 0],
+    repairCostPkr: [0, 0],
   },
 };
 

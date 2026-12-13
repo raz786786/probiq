@@ -1,5 +1,7 @@
-import { Moon, Palette, RefreshCw, Sun } from "lucide-react";
+import { useState } from "react";
+import { KeyRound, Moon, Palette, RefreshCw, Sun } from "lucide-react";
 import { isTauriRuntime } from "../services/backend";
+import { loadWarrantyApiKeys, saveWarrantyApiKeys, type WarrantyApiKeys } from "../services/warrantyApi";
 
 interface SettingsProps {
   theme: "dark" | "light";
@@ -26,6 +28,9 @@ export default function Settings({
   refreshIntervalMs,
   onRefreshIntervalChange,
 }: SettingsProps) {
+  const [warrantyKeys, setWarrantyKeys] = useState<WarrantyApiKeys>(() => loadWarrantyApiKeys());
+  const [savedKeysMsg, setSavedKeysMsg] = useState<string | null>(null);
+
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6">
       <div>
@@ -116,11 +121,70 @@ export default function Settings({
         </div>
       </div>
 
+      <div className="card p-6 space-y-3">
+        <div className="flex items-center gap-2">
+          <KeyRound size={17} color="var(--accent)" />
+          <div>
+            <h2 className="font-semibold text-base">Shop-Owned Live Warranty API Keys (Optional)</h2>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Stored locally in this browser profile only — never bundled in binaries or written into exported reports. Add your own Dell TechDirect / HP Developer keys for live ship-date &amp; warranty checks in Shop Mode.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <input
+            type="text"
+            value={warrantyKeys.dellClientId}
+            onChange={(e) => setWarrantyKeys((p) => ({ ...p, dellClientId: e.target.value }))}
+            placeholder="Dell TechDirect Client ID (optional)"
+            className="px-3 py-1.5 rounded-lg outline-none"
+            style={{ background: "var(--bg-primary)", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="password"
+            value={warrantyKeys.dellClientSecret}
+            onChange={(e) => setWarrantyKeys((p) => ({ ...p, dellClientSecret: e.target.value }))}
+            placeholder="Dell TechDirect Client Secret"
+            className="px-3 py-1.5 rounded-lg outline-none"
+            style={{ background: "var(--bg-primary)", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="text"
+            value={warrantyKeys.hpApiKey}
+            onChange={(e) => setWarrantyKeys((p) => ({ ...p, hpApiKey: e.target.value }))}
+            placeholder="HP Warranty API Key (optional)"
+            className="px-3 py-1.5 rounded-lg outline-none"
+            style={{ background: "var(--bg-primary)", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="password"
+            value={warrantyKeys.hpApiSecret}
+            onChange={(e) => setWarrantyKeys((p) => ({ ...p, hpApiSecret: e.target.value }))}
+            placeholder="HP Warranty API Secret"
+            className="px-3 py-1.5 rounded-lg outline-none"
+            style={{ background: "var(--bg-primary)", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+          />
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="btn-primary py-1.5 px-3 text-xs"
+            onClick={() => {
+              saveWarrantyApiKeys(warrantyKeys);
+              setSavedKeysMsg("Shop warranty API keys saved locally.");
+            }}
+          >
+            Save Warranty Keys Locally
+          </button>
+          {savedKeysMsg && <span className="text-xs" style={{ color: "var(--green)" }}>{savedKeysMsg}</span>}
+        </div>
+      </div>
+
       <div className="card p-6 space-y-2 text-sm">
         <h2 className="font-semibold text-base">Runtime Information</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs" style={{ color: "var(--text-secondary)" }}>
           <div>
-            <strong>Application:</strong> Probiq v2.0.0 — Know what&apos;s inside (Rust + Tauri v2)
+            <strong>Application:</strong> Probiq v2.2.0 — Know what&apos;s inside (Rust + Tauri v2)
           </div>
           <div>
             <strong>Backend Mode:</strong>{" "}

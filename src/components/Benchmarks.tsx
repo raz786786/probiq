@@ -694,18 +694,9 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
                     </div>
                   </div>
                   <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
-                    <div style={{ color: "var(--text-muted)" }}>Your CPU vs Model</div>
-                    <div
-                      className="font-bold mt-0.5"
-                      style={{
-                        color: cpuBelowExpected ? "var(--red)" : cpuWithinExpected ? "var(--green)" : "var(--text-primary)",
-                      }}
-                    >
-                      {cpuScore == null
-                        ? "Run CPU Bench"
-                        : cpuBelowExpected
-                          ? `${cpuScore.toLocaleString()} (Below Normal)`
-                          : `${cpuScore.toLocaleString()} (Normal/Above)`}
+                    <div style={{ color: "var(--text-muted)" }}>Typical Wear / Temp (P10–P90)</div>
+                    <div className="font-bold font-mono-num mt-0.5">
+                      {activeModel.batteryWearP10P90[0]}–{activeModel.batteryWearP10P90[1]}% · {activeModel.loadTempP10P90[0]}–{activeModel.loadTempP10P90[1]}°C
                     </div>
                   </div>
                   <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
@@ -715,11 +706,40 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
                     </div>
                   </div>
                   <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
-                    <div style={{ color: "var(--text-muted)" }}>OEM Charger / Max Temp</div>
-                    <div className="font-bold mt-0.5 font-mono-num">
-                      {activeModel.oemChargerWattage}W · &lt;{activeModel.maxSafeLoadTempC}°C
+                    <div style={{ color: "var(--text-muted)" }}>Your CPU vs Model ({activeModel.oemChargerWattage}W)</div>
+                    <div
+                      className="font-bold mt-0.5"
+                      style={{
+                        color: cpuBelowExpected ? "var(--red)" : cpuWithinExpected ? "var(--green)" : "var(--text-primary)",
+                      }}
+                    >
+                      {cpuScore == null
+                        ? "Run CPU Bench"
+                        : cpuBelowExpected
+                          ? `${cpuScore.toLocaleString()} (Below P10)`
+                          : `${cpuScore.toLocaleString()} (In/Above P10-P90)`}
                     </div>
                   </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  <span>Baseline updated {activeModel.lastUpdated} · Opt-in anonymized share (serials dropped, Pakistan PDPA &amp; GDPR compliant):</span>
+                  <button
+                    type="button"
+                    className="btn-secondary py-1 px-2.5 text-[11px]"
+                    onClick={() => {
+                      const anon = {
+                        model: sysIdentity?.model ?? activeModel.label,
+                        cpu: sysIdentity?.cpu_brand ?? "",
+                        ramGb: sysIdentity?.total_memory_gb ?? 0,
+                        cpuScore,
+                        sharedAt: new Date().toISOString(),
+                      };
+                      navigator.clipboard?.writeText(JSON.stringify(anon, null, 2));
+                      onToast("Anonymized model metrics copied (no serial or personal data included).");
+                    }}
+                  >
+                    Copy Anonymized Baseline (Opt-In)
+                  </button>
                 </div>
                 <ul className="list-disc pl-5 text-xs space-y-1" style={{ color: "var(--text-secondary)" }}>
                   {activeModel.knownTraps.map((trap, idx) => (
@@ -729,7 +749,7 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
               </>
             ) : (
               <div className="p-3 rounded-lg text-xs" style={{ background: "var(--bg-hover)", color: "var(--text-muted)" }}>
-                No curated baseline exists for <strong>{sysIdentity ? `${sysIdentity.manufacturer} ${sysIdentity.model}` : "this system"}</strong>. Select a similar laptop from the dropdown above to view reference CPU/wattage/upgradability targets.
+                No baseline for this model yet — pick a reference model above, or opt in to share anonymized specs (no serials).
               </div>
             )}
           </div>

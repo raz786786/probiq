@@ -47,6 +47,7 @@ import {
   runCounterfeitSsdAudit,
   runHardwareTest,
 } from "../services/backend";
+import { lookupLiveWarranty } from "../services/warrantyApi";
 import {
   formatRepairCost,
   getPlainEnglishGuide,
@@ -113,6 +114,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "cpu", name: "CPU & Multi-Core Compute", category: "CPU & Processor", status: "pending", summary: "Multi-core instruction & clock verification", details: "", metrics: [], notes: "", checked_at: null },
   { id: "cpu_simd_fpu", name: "CPU Floating-Point & SIMD Integrity", category: "CPU & Processor", status: "pending", summary: "250k IEEE-754 FPU trig/SIMD accuracy & MFLOPS check", details: "", metrics: [], notes: "", checked_at: null },
   { id: "bd_prochot_clock", name: "BD PROCHOT & 0.4/0.8 GHz Clock Lock", category: "CPU & Processor", status: "pending", summary: "Detects EC/PROCHOT locks clamping CPU below 850 MHz", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "npu_ai_pc_audit", name: "NPU / Copilot+ AI-PC Hardware Audit", category: "CPU & Processor", status: "pending", summary: "Checks dedicated NPU presence, TOPS class & 4 Copilot+ prerequisites", details: "", metrics: [], notes: "", checked_at: null },
   // 2. Memory (RAM)
   { id: "ram", name: "RAM Integrity & Bandwidth", category: "Memory (RAM)", status: "pending", summary: "32 MB bit-pattern write/verify & GB/s throughput", details: "", metrics: [], notes: "", checked_at: null },
   { id: "ram_topology", name: "RAM Slots, Speed & Channels", category: "Memory (RAM)", status: "pending", summary: "Physical DIMM slots, clock MHz & dual-channel check", details: "", metrics: [], notes: "", checked_at: null },
@@ -137,7 +139,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "battery_stability", name: "Battery Cell & Cycle Stability", category: "Power & Battery", status: "pending", summary: "Samples cell voltage drift, temp & cycle wear", details: "", metrics: [], notes: "", checked_at: null },
   { id: "power_charger", name: "AC Charger & Power Delivery", category: "Power & Battery", status: "pending", summary: "Adapter wattage rate, voltage & charging status", details: "", metrics: [], notes: "", checked_at: null },
   { id: "usbc_pd_wattage", name: "USB-C PD & Charger Wattage Delivery", category: "Power & Battery", status: "pending", summary: "Reads live charging rate (W) to catch 65W/non-eMarker caps", details: "", metrics: [], notes: "", checked_at: null },
-  { id: "charger_emarker_audit", name: "Charger / eMarker Cable & PDO Audit", category: "Power & Battery", status: "pending", summary: "Audits dGPU/standard wattage match & copy-brick delivery", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "charger_emarker_audit", name: "Charger Wattage Delivery Audit", category: "Power & Battery", status: "pending", summary: "Measures live charger wattage delivery under load (wattage only)", details: "", metrics: [], notes: "", checked_at: null },
   { id: "battery_voltage_drop", name: "Battery Voltage Sag & Gauge Drift", category: "Power & Battery", status: "pending", summary: "Samples sudden voltage collapse & gauge jumps under load", details: "", metrics: [], notes: "", checked_at: null },
   { id: "plugged_load_drain", name: "Plugged-In Load & Charger Hold Check", category: "Power & Battery", status: "pending", summary: "Detects weak/fake brick battery drain under AC load", details: "", metrics: [], notes: "", checked_at: null },
   { id: "idle_power_drain", name: "Idle Power Draw & Wake Blockers", category: "Power & Battery", status: "pending", summary: "Detects high idle drain from awake dGPU / C-state blockers", details: "", metrics: [], notes: "", checked_at: null },
@@ -154,7 +156,8 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "bluetooth", name: "Bluetooth Controller", category: "Network & Wireless", status: "pending", summary: "Bluetooth radio & OS driver status", details: "", metrics: [], notes: "", checked_at: null },
   { id: "dns_proxy_hijack", name: "DNS Resolution, Proxy & HOSTS Hijack", category: "Network & Wireless", status: "pending", summary: "Checks malicious proxy/PAC, HOSTS redirects & DNS speed", details: "", metrics: [], notes: "", checked_at: null },
   { id: "wifi_capabilities", name: "Wi-Fi Standard (5/6/6E/7) & Link Rate", category: "Network & Wireless", status: "pending", summary: "Verifies negotiated 802.11ax/be/ac PHY mode, band & Mbps", details: "", metrics: [], notes: "", checked_at: null },
-  { id: "wifi_bt_deep_audit", name: "Wi-Fi Antenna, 24H2 6GHz & Bluetooth Stack Audit", category: "Network & Wireless", status: "pending", summary: "Detects weak antenna RSSI (<45%), 24H2 320MHz & Bluetooth endpoints", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "wifi_bt_deep_audit", name: "Wi-Fi Signal & Band Audit", category: "Network & Wireless", status: "pending", summary: "Reads link band, RSSI %, OS build & BT count (not throughput/codec)", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "wifi7_deep_audit", name: "Wi-Fi 7 (320 MHz / 6 GHz / MLO) & BT Codec Audit", category: "Network & Wireless", status: "pending", summary: "Checks 802.11be, WPA3 6 GHz block, 24H2 build & BT LC3 readiness", details: "", metrics: [], notes: "", checked_at: null },
   // 8. Display, Audio & Camera
   { id: "display", name: "Display Panel & Real Refresh Rate", category: "Display, Audio & Camera", status: "pending", summary: "Monitors + measured Hz (60/120/144Hz), P3 gamut & DPR", details: "", metrics: [], notes: "", checked_at: null },
   { id: "audio_out", name: "Speakers & Acoustic Output", category: "Display, Audio & Camera", status: "pending", summary: "OS sound devices + automated 1.2kHz chirp loopback", details: "", metrics: [], notes: "", checked_at: null },
@@ -184,6 +187,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "deep_ownership_lock", name: "Deep Ownership, Intune & Recovery-Key Audit", category: "OS, Security & Software", status: "pending", summary: "Checks Intune UPN, BitLocker key protectors, MDM & Computrace stub", details: "", metrics: [], notes: "", checked_at: null },
   { id: "fresh_install_audit", name: "Fresh-Install, Activation & Leftover User Check", category: "OS, Security & Software", status: "pending", summary: "Checks Windows activation, OS age & previous-owner user profiles", details: "", metrics: [], notes: "", checked_at: null },
   { id: "secure_boot", name: "UEFI Secure Boot & OS Mode", category: "OS, Security & Software", status: "pending", summary: "UEFI Secure Boot state & OS edition check", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "tpm_attestation_audit", name: "TPM Attestation, VBS/HVCI & Measured-Boot Audit", category: "OS, Security & Software", status: "pending", summary: "Verifies TPM readiness, Secure Boot, VBS & HVCI (never clears TPM)", details: "", metrics: [], notes: "", checked_at: null },
   { id: "os_activation", name: "OS License & KMS Scam Check", category: "OS, Security & Software", status: "pending", summary: "Verifies genuine OEM/Retail OS vs KMS volume crack", details: "", metrics: [], notes: "", checked_at: null },
   { id: "boot_security_tamper", name: "OS Security & TestSigning Tamper Check", category: "OS, Security & Software", status: "pending", summary: "Checks Real-Time AV, unsigned TestSigning & hosts file", details: "", metrics: [], notes: "", checked_at: null },
   { id: "os_core_services", name: "OS Update Stack, Firewall & Core Services", category: "OS, Security & Software", status: "pending", summary: "Checks Windows Update, Firewall, Defender & EventLog health", details: "", metrics: [], notes: "", checked_at: null },
@@ -244,6 +248,9 @@ const REPAIR_HINTS: Record<string, string> = {
   upgradability_serviceability: "RAM is soldered with zero open slots — buy the capacity you need long term.",
   boot_power_behavior: "Slow POST (>20s) or slow OS boot (>60s) — inspect USB devices, BIOS settings & SSD health.",
   ethernet_secondary_io: "Ethernet linked at 100 Mbps (broken Gigabit pair) or secondary SD/sensor fault.",
+  npu_ai_pc_audit: "No >=40 TOPS NPU or Copilot+ prerequisite missing — do not pay Copilot+ premium.",
+  wifi7_deep_audit: "Wi-Fi 7 / 6 GHz capped or WPA2 blocking 6 GHz — switch to WPA3 and Windows 11 24H2+.",
+  tpm_attestation_audit: "TPM/VBS/HVCI checklist incomplete — enable Secure Boot / Core Isolation or update BIOS.",
 };
 
 const DEAL_BREAKER_IDS = [
@@ -360,6 +367,9 @@ const ICON_MAP: Record<string, typeof Cpu> = {
   upgradability_serviceability: MemoryStick,
   boot_power_behavior: Activity,
   ethernet_secondary_io: Usb,
+  npu_ai_pc_audit: Cpu,
+  wifi7_deep_audit: Wifi,
+  tpm_attestation_audit: ShieldCheck,
 };
 
 const LAB_STORAGE_KEY = "probiq_last_hardware_lab_v1";
@@ -462,6 +472,8 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
   const [shopMode, setShopMode] = useState(false);
   const [askingPrice, setAskingPrice] = useState("");
   const [warrantyStatus, setWarrantyStatus] = useState<"Unverified" | "Active" | "Expired">("Unverified");
+  const [liveWarrantyNote, setLiveWarrantyNote] = useState<string | null>(null);
+  const [lookingUpWarranty, setLookingUpWarranty] = useState(false);
   const [currency, setCurrency] = useState<RepairCurrency>(() => {
     try {
       return localStorage.getItem(CURRENCY_KEY) === "PKR" ? "PKR" : "USD";
@@ -1005,15 +1017,42 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
                     </button>
                   )}
                 </div>
-                <a
-                  href={warrantyInfo.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] underline"
-                  style={{ color: "var(--accent)" }}
-                >
-                  <ExternalLink size={11} /> {warrantyInfo.label}
-                </a>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    className="btn-secondary py-0.5 px-2 text-[11px]"
+                    disabled={lookingUpWarranty}
+                    onClick={async () => {
+                      setLookingUpWarranty(true);
+                      try {
+                        const res = await lookupLiveWarranty(
+                          identity?.manufacturer ?? "",
+                          identity?.serial_number ?? ""
+                        );
+                        setWarrantyStatus(res.status);
+                        setLiveWarrantyNote(res.message);
+                      } finally {
+                        setLookingUpWarranty(false);
+                      }
+                    }}
+                  >
+                    {lookingUpWarranty ? "Checking..." : "Run Live Warranty Lookup"}
+                  </button>
+                  <a
+                    href={warrantyInfo.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] underline"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    <ExternalLink size={11} /> {warrantyInfo.label}
+                  </a>
+                </div>
+                {liveWarrantyNote && (
+                  <div className="text-[11px]" style={{ color: liveWarrantyNote.includes("OLD STOCK") ? "var(--red)" : "var(--text-secondary)" }}>
+                    {liveWarrantyNote}
+                  </div>
+                )}
               </div>
 
               <div className="p-3 rounded-lg space-y-1" style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}>

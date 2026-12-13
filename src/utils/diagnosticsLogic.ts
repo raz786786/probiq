@@ -80,3 +80,43 @@ export function classifyFanAcoustic(
     text: "Quiet ambient floor recorded (fans silent or low-RPM at idle).",
   };
 }
+
+export interface SpeakerDistortionVerdict {
+  kind: "clean" | "blown_cone" | "loose_grille" | "dpc_driver" | "dsp_clipping";
+  text: string;
+}
+
+export function classifySpeakerDistortion(
+  distortedSteps: string[],
+  busyOnlyCrackle: boolean,
+  highVolOnlyClip: boolean
+): SpeakerDistortionVerdict {
+  if (distortedSteps.length >= 3 || (distortedSteps.includes("hz100") && distortedSteps.length >= 2)) {
+    return {
+      kind: "blown_cone",
+      text: "Distortion across multiple steps including bass — blown cone / rubbing voice coil (replace speaker assembly).",
+    };
+  }
+  if (distortedSteps.length === 1) {
+    return {
+      kind: "loose_grille",
+      text: `Resonance rattle at a single frequency (${distortedSteps[0]}) — likely loose speaker grille or chassis buzz.`,
+    };
+  }
+  if (busyOnlyCrackle) {
+    return {
+      kind: "dpc_driver",
+      text: "Crackling only when CPU/network is busy — DPC / audio driver stall rather than broken speaker cone.",
+    };
+  }
+  if (highVolOnlyClip) {
+    return {
+      kind: "dsp_clipping",
+      text: "Clean at normal volume, clips only near 100% — OS EQ / Spatial DSP limiter clipping (disable audio enhancements).",
+    };
+  }
+  return {
+    kind: "clean",
+    text: "Clean speaker output across all tested frequencies.",
+  };
+}

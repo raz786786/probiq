@@ -23,9 +23,10 @@ jobs:
           cache: "npm"
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Install frontend dependencies & build dist
+      - name: Install frontend dependencies, run TS unit tests & build dist
         run: |
           npm ci
+          npm test
           npm run build
 
       - name: Run Rust unit tests
@@ -54,15 +55,27 @@ jobs:
         working-directory: src-tauri
         run: cargo build --release --locked
 
-      - name: Upload standalone artifact
+      - name: Package Portable USB ZIP (Stage 1 Offline Shop Bundle)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-portable | Out-Null
+          Copy-Item src-tauri/target/release/probiq.exe dist-portable/probiq.exe
+          "Plug this USB stick into any Windows PC and run probiq.exe directly (no install required). Note: SMART/admin checks show N/A if run without Administrator elevation." | Out-File -FilePath dist-portable/PORTABLE_README.txt -Encoding utf8
+          Compress-Archive -Path dist-portable/* -DestinationPath probiq-portable-windows-x64.zip -Force
+
+      - name: Upload standalone & portable artifacts
         uses: actions/upload-artifact@v4
         with:
           name: probiq-windows-x64
-          path: src-tauri/target/release/probiq.exe
+          path: |
+            src-tauri/target/release/probiq.exe
+            probiq-portable-windows-x64.zip
 
       - name: Publish GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: src-tauri/target/release/probiq.exe
+          files: |
+            src-tauri/target/release/probiq.exe
+            probiq-portable-windows-x64.zip
           generate_release_notes: true

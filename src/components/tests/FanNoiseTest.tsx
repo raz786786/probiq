@@ -5,22 +5,30 @@ import {
   classifyFanAcoustic,
   summarizeBand,
   type BandStats,
+  type FanAcousticVerdict,
 } from "../../utils/diagnosticsLogic";
 
 interface FanNoiseTestProps {
   onComplete: (status: TestStatus, summary: string, details: string) => void;
 }
 
-export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
-  const [sampling, setSampling] = useState(false);
-  const [peakHz, setPeakHz] = useState<number | null>(null);
-  const [relDb, setRelDb] = useState<number | null>(null);
-  const [bands, setBands] = useState<BandStats[]>([]);
-  const [powerContext, setPowerContext] = useState<"battery" | "pd_charger">("pd_charger");
-  const [classification, setClassification] = useState<string | null>(null);
+interface CaptureResult {
+  timestamp: string;
+  peakHz: number;
+  relDb: number;
+  bands: BandStats[];
+  verdict: FanAcousticVerdict;
+}
 
-  const runAcousticSample = async () => {
-    setSampling(true);
+export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
+  const [samplingFor, setSamplingFor] = useState<"battery" | "pd_charger" | null>(null);
+  const [batteryResult, setBatteryResult] = useState<CaptureResult | null>(null);
+  const [pdResult, setPdResult] = useState<CaptureResult | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const runCapture = async (ctxMode: "battery" | "pd_charger") => {
+    setSamplingFor(ctxMode);
+    setErrorMsg(null);
     let stream: MediaStream | null = null;
     let ctx: AudioContext | null = null;
     try {
@@ -75,22 +83,42 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
       const mid = summarizeBand(midBins, "Airflow vs Bearing", "250–900 Hz");
       const highMid = summarizeBand(highMidBins, "High-RPM / Scrape", "0.9–2 kHz");
       const whine = summarizeBand(whineBins, "Coil Whine", "2–15 kHz");
-      setBands([low, mid, highMid, whine]);
-      setPeakHz(Math.round(maxFreq));
-      setRelDb(Math.round(maxVal));
-
       const verdict = classifyFanAcoustic(low, mid, highMid, whine);
-      setClassification(
-        `[${powerContext === "pd_charger" ? "USB-C PD Plugged In" : "On Battery"}] ${verdict.text}`
-      );
+
+      const capture: CaptureResult = {
+        timestamp: new Date().toLocaleTimeString(),
+        peakHz: Math.round(maxFreq),
+        relDb: Math.round(maxVal),
+        bands: [low, mid, highMid, whine],
+        verdict,
+      };
+      if (ctxMode === "battery") setBatteryResult(capture);
+      else setPdResult(capture);
     } catch {
-      setClassification("Microphone unavailable or OS permission denied.");
+      setErrorMsg("Microphone unavailable or OS permission denied.");
     } finally {
       stream?.getTracks().forEach((t) => t.stop());
       if (ctx && ctx.state !== "closed") ctx.close().catch(() => {});
-      setSampling(false);
+      setSamplingFor(null);
     }
   };
+
+  const activeCapture = pdResult ?? batteryResult;
+  const bothRecorded = batteryResult !== null && pdResult !== null;
+  const pdOnlyWhine =
+    bothRecorded && pdResult.verdict.kind === "coil_whine" && batteryResult.verdict.kind !== "coil_whine";
+
+  const comparisonSummary = bothRecorded
+    ? `Battery: ${batteryResult.verdict.kind} (${batteryResult.peakHz} Hz @ ${batteryResult.timestamp}) — PD charger: ${pdResult.verdict.kind} (${pdResult.peakHz} Hz @ ${pdResult.timestamp}).${
+        pdOnlyWhine
+          ? " Coil whine appears only on PD charging — very common with PD circuits + VRM chokes, harmless, does not predict failure."
+          : ""
+      }`
+    : batteryResult
+      ? `Recorded on battery only (${batteryResult.verdict.kind}, ${batteryResult.peakHz} Hz @ ${batteryResult.timestamp}) — switch context and record on PD charger to compare.`
+      : pdResult
+        ? `Recorded on PD charger only (${pdResult.verdict.kind}, ${pdResult.peakHz} Hz @ ${pdResult.timestamp}) — unplug and record on battery to compare.`
+        : null;
 
   return (
     <div className="space-y-4">
@@ -100,42 +128,51 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
       >
         <div className="font-semibold flex items-center gap-2">
           <Volume2 size={14} color="var(--accent)" />
-          Fan Bearing &amp; Coil-Whine Acoustic Assessment (4-Band Crest FFT · 100% Local)
+          Dual-Capture Fan Bearing &amp; PD Coil-Whine Comparison (4-Band Crest FFT · 100% Local)
         </div>
         <p style={{ color: "var(--text-secondary)" }}>
-          Hold the laptop at ~30 cm in a quiet room (optionally during CPU Stress). Separates broadband airflow (low crest) from tonal bearing clicks (high crest 250–2000 Hz) and high-frequency coil whine (2–15 kHz).
+          Record once on battery and once with the USB-C/AC charger plugged in (~3.5s each at 30 cm). Separating PD charger coil whine from fan bearing rattle prevents false price deductions.
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
-          className={powerContext === "battery" ? "btn-primary py-1.5 px-3 text-xs" : "btn-secondary py-1.5 px-3 text-xs"}
-          onClick={() => setPowerContext("battery")}
+          className={batteryResult ? "btn-secondary" : "btn-primary"}
+          disabled={samplingFor !== null}
+          onClick={() => runCapture("battery")}
         >
-          On Battery
+          <Mic size={14} />{" "}
+          {samplingFor === "battery"
+            ? "Recording on Battery (~3.5s)..."
+            : batteryResult
+              ? `Re-record on Battery (${batteryResult.timestamp})`
+              : "Record on battery"}
         </button>
         <button
           type="button"
-          className={powerContext === "pd_charger" ? "btn-primary py-1.5 px-3 text-xs" : "btn-secondary py-1.5 px-3 text-xs"}
-          onClick={() => setPowerContext("pd_charger")}
+          className={pdResult ? "btn-secondary" : "btn-primary"}
+          disabled={samplingFor !== null}
+          onClick={() => runCapture("pd_charger")}
         >
-          USB-C PD Plugged In
+          <Mic size={14} />{" "}
+          {samplingFor === "pd_charger"
+            ? "Recording on PD Charger (~3.5s)..."
+            : pdResult
+              ? `Re-record on PD Charger (${pdResult.timestamp})`
+              : "Record on PD charger"}
         </button>
-        <button className="btn-primary" disabled={sampling} onClick={runAcousticSample}>
-          <Mic size={14} /> {sampling ? "Listening (~3.5s)..." : "Sample 3.5s 4-Band Spectrum"}
-        </button>
-        {peakHz !== null && (
-          <div className="text-xs font-mono-num" style={{ color: "var(--text-secondary)" }}>
-            Dominant Peak: <strong style={{ color: "var(--text-primary)" }}>{peakHz} Hz</strong> · Peak Level:{" "}
-            <strong>{relDb} dBFS</strong>
-          </div>
-        )}
       </div>
 
-      {bands.length > 0 && (
+      {errorMsg && (
+        <div className="p-2.5 rounded-lg text-xs" style={{ color: "var(--red)", background: "rgba(220,38,38,0.1)" }}>
+          {errorMsg}
+        </div>
+      )}
+
+      {activeCapture && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {bands.map((b) => (
+          {activeCapture.bands.map((b) => (
             <div key={b.label} className="p-2.5 rounded-lg text-xs" style={{ background: "var(--bg-hover)" }}>
               <div className="font-semibold">{b.label}</div>
               <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{b.range}</div>
@@ -147,15 +184,16 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
         </div>
       )}
 
-      {classification && (
+      {comparisonSummary && (
         <div
-          className="p-3 rounded-lg text-xs"
+          className="p-3 rounded-lg text-xs space-y-1"
           style={{
             background: "var(--bg-hover)",
             borderLeft: "3px solid var(--accent)",
           }}
         >
-          {classification}
+          <div className="font-semibold">{comparisonSummary}</div>
+          {activeCapture && <div style={{ color: "var(--text-secondary)" }}>{activeCapture.verdict.text}</div>}
         </div>
       )}
 
@@ -166,8 +204,8 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
           onClick={() =>
             onComplete(
               "pass",
-              `Acoustic check normal${peakHz ? ` (peak ${peakHz} Hz)` : ""}`,
-              classification ?? "Smooth airflow / silent idle without bearing grind"
+              `Acoustic check normal${activeCapture ? ` (peak ${activeCapture.peakHz} Hz)` : ""}`,
+              comparisonSummary ?? "Smooth airflow / silent idle without bearing grind"
             )
           }
         >
@@ -179,8 +217,8 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
           onClick={() =>
             onComplete(
               "warning",
-              `Loud airflow / minor fan buzz${peakHz ? ` (${peakHz} Hz)` : ""}`,
-              "Likely dusty vents or mild fan wear — clean vents first"
+              `Loud airflow / minor fan buzz${activeCapture ? ` (${activeCapture.peakHz} Hz)` : ""}`,
+              comparisonSummary ?? "Likely dusty vents or mild fan wear — clean vents first"
             )
           }
         >
@@ -192,8 +230,8 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
           onClick={() =>
             onComplete(
               "fail",
-              `Grinding / rattling fan bearing detected${peakHz ? ` (${peakHz} Hz)` : ""}`,
-              "Audible clicking/grinding bearing defect — factor fan replacement into budget"
+              `Grinding / rattling fan bearing detected${activeCapture ? ` (${activeCapture.peakHz} Hz)` : ""}`,
+              comparisonSummary ?? "Audible clicking/grinding bearing defect — factor fan replacement into budget"
             )
           }
         >
