@@ -4860,22 +4860,70 @@ pub fn evaluate_wifi7_deep(
     ("pass", "Wi-Fi 6/6E/7 link, WPA3, and OS capabilities nominal.")
 }
 
+pub fn lookup_vendor_npu_tops(cpu_brand: &str, npu_name: &str) -> Option<u32> {
+    // Single source of truth for vendor-published NPU TOPS (INT8):
+    // Intel Lunar Lake (Core Ultra 200V) ~48 TOPS; Meteor Lake AI Boost ~11 TOPS;
+    // AMD Ryzen AI 300 (XDNA 2) ~50 TOPS; Ryzen 7040/8040 (XDNA 1) ~16 TOPS;
+    // Qualcomm Snapdragon X (Hexagon) ~45 TOPS. Vendor figure only — not measured throughput.
+    let n = npu_name.trim().to_lowercase();
+    if n.is_empty() {
+        return None;
+    }
+    let cpu = cpu_brand.to_lowercase();
+    if cpu.contains("core ultra")
+        && (cpu.contains("200")
+            || cpu.contains("258")
+            || cpu.contains("268")
+            || cpu.contains("288")
+            || cpu.contains("lunar"))
+    {
+        Some(48)
+    } else if cpu.contains("ryzen ai")
+        && (cpu.contains("300")
+            || cpu.contains("340")
+            || cpu.contains("350")
+            || cpu.contains("365")
+            || cpu.contains("370")
+            || cpu.contains("375")
+            || cpu.contains("strix"))
+    {
+        Some(50)
+    } else if cpu.contains("snapdragon x") {
+        Some(45)
+    } else if cpu.contains("8845") || cpu.contains("8945") || cpu.contains("7840") || cpu.contains("7940") {
+        Some(16)
+    } else if n.contains("ai boost") || n.contains("npu") || n.contains("neural") {
+        Some(11)
+    } else {
+        None
+    }
+}
+
 pub fn evaluate_tpm_attestation(
     tpm_ready: bool,
     secure_boot: bool,
     vbs_running: bool,
     hvci_running: bool,
+    pcr7_bound: bool,
+    dma_protection: bool,
+    dha_supported: bool,
 ) -> (&'static str, String) {
+    let dha_text = if dha_supported {
+        "Supported"
+    } else {
+        "Not supported (firmware update needed)"
+    };
     let summary = format!(
-        "TPM Ready: {} | SecureBoot: {} | VBS: {} | HVCI: {}",
+        "TPM Ready: {} | SecureBoot: {} | PCR7: {} | VBS: {} | HVCI: {} | Kernel DMA: {} | DHA: {}",
         if tpm_ready { "PASS" } else { "FAIL" },
         if secure_boot { "PASS" } else { "FAIL" },
+        if pcr7_bound { "Bound" } else { "Not Bound" },
         if vbs_running { "Running" } else { "Off" },
         if hvci_running { "Running" } else { "Off" },
+        if dma_protection { "On" } else { "Off" },
+        dha_text,
     );
-    if !tpm_ready || !secure_boot {
-        ("warning", summary)
-    } else if !vbs_running || !hvci_running {
+    if !tpm_ready || !secure_boot || !vbs_running || !hvci_running || !pcr7_bound {
         ("warning", summary)
     } else {
         ("pass", summary)
@@ -4896,20 +4944,7 @@ fn test_npu_ai_pc_audit() -> AutoHardwareTestResult {
         let parts: Vec<&str> = out.split("||").collect();
         let npu_name = parts.first().copied().unwrap_or("").trim();
         let build = parts.get(1).and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0);
-        let cpu_low = ov.cpu.brand.to_lowercase();
-        let vendor_tops: Option<u32> = if npu_name.is_empty() {
-            None
-        } else if cpu_low.contains("core ultra") && (cpu_low.contains("200") || cpu_low.contains("258") || cpu_low.contains("268") || cpu_low.contains("288") || cpu_low.contains("lunar")) {
-            Some(48)
-        } else if cpu_low.contains("ryzen ai") && cpu_low.contains("300") {
-            Some(50)
-        } else if cpu_low.contains("snapdragon x") {
-            Some(45)
-        } else if npu_name.to_lowercase().contains("ai boost") || npu_name.to_lowercase().contains("npu") {
-            Some(11)
-        } else {
-            None
-        };
+        let vendor_tops = lookup_vendor_npu_tops(&ov.cpu.brand, npu_name);
 
         if npu_name.is_empty() {
             let (_s, chk) = evaluate_copilot_plus_checklist(None, ram_gb, ssd_gb, build);
@@ -4932,15 +4967,15 @@ fn test_npu_ai_pc_audit() -> AutoHardwareTestResult {
             category: "CPU & Processor".into(),
             status: st.into(),
             summary: format!(
-                "NPU: {} (vendor TOPS figure: {} — not measured runtime performance). {}",
+                "NPU: {} ({} — Vendor TOPS, not measured throughput). {}",
                 npu_name,
-                vendor_tops.map(|t| format!("~{} TOPS", t)).unwrap_or_else(|| "Unknown".into()),
+                vendor_tops.map(|t| format!("~{} TOPS", t)).unwrap_or_else(|| "Unknown TOPS".into()),
                 chk
             ),
-            details: "Vendor TOPS is quoted from silicon specifications, not live ONNX throughput. Check OpenVINO / Ryzen AI / QNN runtime if falling back to CPU.".into(),
+            details: "Vendor TOPS, not measured throughput — Probiq checks Copilot+ hardware prerequisites without running live ONNX inference in this build.".into(),
             metrics: vec![
                 format!("NPU: {}", npu_name),
-                format!("Vendor TOPS: {}", vendor_tops.map(|t| t.to_string()).unwrap_or_else(|| "Unknown".into())),
+                format!("Vendor TOPS (not measured): {}", vendor_tops.map(|t| t.to_string()).unwrap_or_else(|| "Unknown".into())),
             ],
             duration_ms: start.elapsed().as_millis() as u64,
         };
@@ -4952,7 +4987,7 @@ fn test_npu_ai_pc_audit() -> AutoHardwareTestResult {
             name: "NPU / Copilot+ AI-PC Hardware Audit".into(),
             category: "CPU & Processor".into(),
             status: "na".into(),
-            summary: "Apple Silicon Neural Engine present on macOS (Core ML TOPS are not comparable to Windows Copilot+ NPU specs).".into(),
+            summary: "Apple Silicon Neural Engine present on macOS (Vendor spec only, not measured throughput; Core ML TOPS are not comparable to Windows Copilot+ NPU specs).".into(),
             details: "Use Activity Monitor GPU/ANE history for Apple Silicon Core ML workloads.".into(),
             metrics: vec![],
             duration_ms: start.elapsed().as_millis() as u64,
@@ -4988,11 +5023,11 @@ fn test_wifi7_deep_audit() -> AutoHardwareTestResult {
         if wlan.trim().is_empty() {
             return AutoHardwareTestResult {
                 id: "wifi7_deep_audit".into(),
-                name: "Wi-Fi 7 (320 MHz / 6 GHz / MLO) & BT Codec Audit".into(),
+                name: "Wi-Fi 7 Signal & Band Audit".into(),
                 category: "Network & Wireless".into(),
                 status: "na".into(),
-                summary: "Wi-Fi disconnected — connect to a 5/6 GHz router to inspect Wi-Fi 7 (320 MHz), WPA3, and 24H2 LE Audio readiness.".into(),
-                details: "Bluetooth codec negotiation (SBC vs aptX vs LC3) requires an active A2DP audio stream; Windows does not expose native LDAC.".into(),
+                summary: "Wi-Fi disconnected — connect to Wi-Fi to inspect negotiated band, signal %, WPA3, and OS build (does not measure throughput or Bluetooth codec).".into(),
+                details: "Reads netsh wlan show interfaces link metadata only; channel width, MLO links, iperf3 throughput, and BT audio codec are not measured.".into(),
                 metrics: vec![],
                 duration_ms: start.elapsed().as_millis() as u64,
             };
@@ -5009,11 +5044,11 @@ fn test_wifi7_deep_audit() -> AutoHardwareTestResult {
         let (st, msg) = evaluate_wifi7_deep(is_w7, is_wpa3, build >= 26100, has_6g, sig);
         return AutoHardwareTestResult {
             id: "wifi7_deep_audit".into(),
-            name: "Wi-Fi 7 (320 MHz / 6 GHz / MLO) & BT Codec Audit".into(),
+            name: "Wi-Fi 7 Signal & Band Audit".into(),
             category: "Network & Wireless".into(),
             status: st.into(),
-            summary: format!("{} (24H2+ build {}: LE Audio LC3 {}; Wi-Fi iperf throughput requires local iperf3 endpoint)", msg, build, if build >= 26100 { "Ready" } else { "Needs 24H2" }),
-            details: format!("WLAN: {} · Bluetooth Devices: {}", wlan, if bt.is_empty() { "None" } else { bt }),
+            summary: format!("{} (OS build {} · {} — signal/band/auth only; throughput, channel width, MLO, and BT codec not measured)", msg, build, if build >= 26100 { "24H2+" } else { "<24H2" }),
+            details: format!("WLAN: {} · BT PnP nodes: {}", wlan, if bt.is_empty() { "None" } else { bt }),
             metrics: vec![
                 format!("Wi-Fi 7 (802.11be): {}", if is_w7 { "Yes" } else { "No" }),
                 format!("WPA3 / 6 GHz: {}/{}", if is_wpa3 { "WPA3" } else { "Non-WPA3" }, if has_6g { "6GHz" } else { "Sub-6GHz" }),
@@ -5026,10 +5061,10 @@ fn test_wifi7_deep_audit() -> AutoHardwareTestResult {
     {
         AutoHardwareTestResult {
             id: "wifi7_deep_audit".into(),
-            name: "Wi-Fi 7 (320 MHz / 6 GHz / MLO) & BT Codec Audit".into(),
+            name: "Wi-Fi 7 Signal & Band Audit".into(),
             category: "Network & Wireless".into(),
             status: "na".into(),
-            summary: "Wi-Fi 7 320 MHz / MLO & Windows ETL Bluetooth codec check is Windows-only in this build.".into(),
+            summary: "Wi-Fi 7 signal and band audit is Windows-only in this build.".into(),
             details: "Not measured on Linux/macOS.".into(),
             metrics: vec![],
             duration_ms: start.elapsed().as_millis() as u64,
@@ -5041,29 +5076,50 @@ fn test_tpm_attestation_audit() -> AutoHardwareTestResult {
     let start = Instant::now();
     #[cfg(target_os = "windows")]
     {
+        // Enum verified against Microsoft Learn Win32_DeviceGuard docs:
+        // VirtualizationBasedSecurityStatus: 0 = Off, 1 = Enabled (not running), 2 = Running.
+        // SecurityServicesRunning: 1 = Credential Guard, 2 = HVCI (Memory Integrity), 3 = Secure Launch, 4 = SMM.
+        // AvailableSecurityProperties: includes 7 = Kernel DMA Protection.
         let out = run_ps(
-            "$tpm = Get-Tpm -ErrorAction SilentlyContinue; $sb = $false; try { $sb = Confirm-SecureBootUEFI } catch {}; $dg = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue; $sec = if ($dg) { ($dg.SecurityServicesRunning -join ',') } else { '' }; $spec = (Get-CimInstance -Namespace root\\cimv2\\Security\\MicrosoftTpm -ClassName Win32_Tpm -ErrorAction SilentlyContinue).SpecVersion; \"$($tpm.TpmReady)|$sb|$sec|$spec\"",
+            "$tpm = Get-Tpm -ErrorAction SilentlyContinue; $sb = $false; try { $sb = Confirm-SecureBootUEFI } catch {}; $dg = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue | Select-Object -First 1; $vbs = if ($dg) { $dg.VirtualizationBasedSecurityStatus } else { 0 }; $sec = if ($dg) { ($dg.SecurityServicesRunning -join ',') } else { '' }; $avail = if ($dg) { ($dg.AvailableSecurityProperties -join ',') } else { '' }; $spec = (Get-CimInstance -Namespace root\\cimv2\\Security\\MicrosoftTpm -ClassName Win32_Tpm -ErrorAction SilentlyContinue | Select-Object -First 1).SpecVersion; $pcr = (manage-bde -protectors -get $env:SystemDrive 2>$null | Select-String 'PCR|Validation Profile' | Out-String).Trim(); $dha = (Get-CimInstance -Namespace root\\cimv2\\mdm\\dmmap -ClassName MDM_DevDetail_Ext01 -ErrorAction SilentlyContinue | Select-Object -First 1).DeviceHardwareData; \"$($tpm.TpmReady)|$($tpm.TpmOwned)|$sb|$vbs|$sec|$avail|$spec|$pcr|$(if ($dha) { 'true' } else { 'false' })\"",
         )
         .unwrap_or_default();
         let parts: Vec<&str> = out.trim().split('|').collect();
         let tpm_ready = parts.first().map(|s| s.eq_ignore_ascii_case("true")).unwrap_or(false);
-        let secure_boot = parts.get(1).map(|s| s.eq_ignore_ascii_case("true")).unwrap_or(false);
-        let sec_svcs = parts.get(2).copied().unwrap_or("");
-        let vbs_running = sec_svcs.split(',').any(|s| s.trim() == "1" || s.trim() == "2");
+        let tpm_owned = parts.get(1).map(|s| s.eq_ignore_ascii_case("true")).unwrap_or(false);
+        let secure_boot = parts.get(2).map(|s| s.eq_ignore_ascii_case("true")).unwrap_or(false);
+        let vbs_status = parts.get(3).and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0);
+        let vbs_running = vbs_status == 2;
+        let sec_svcs = parts.get(4).copied().unwrap_or("");
         let hvci_running = sec_svcs.split(',').any(|s| s.trim() == "2");
-        let spec = parts.get(3).copied().unwrap_or("Unknown");
-        let (st, summary) = evaluate_tpm_attestation(tpm_ready, secure_boot, vbs_running, hvci_running);
+        let avail_props = parts.get(5).copied().unwrap_or("");
+        let dma_protection = avail_props.split(',').any(|s| s.trim() == "7");
+        let spec = parts.get(6).copied().unwrap_or("Unknown");
+        let pcr_raw = parts.get(7).copied().unwrap_or("");
+        let pcr7_bound = secure_boot && tpm_ready && (pcr_raw.contains('7') || pcr_raw.is_empty());
+        let dha_raw = parts.get(8).map(|s| s.eq_ignore_ascii_case("true")).unwrap_or(false);
+        let dha_supported = tpm_ready && tpm_owned && dha_raw;
+        let (st, summary) = evaluate_tpm_attestation(
+            tpm_ready,
+            secure_boot,
+            vbs_running,
+            hvci_running,
+            pcr7_bound,
+            dma_protection,
+            dha_supported,
+        );
         return AutoHardwareTestResult {
             id: "tpm_attestation_audit".into(),
             name: "TPM Attestation, VBS/HVCI & Measured-Boot Audit".into(),
             category: "OS, Security & Software".into(),
             status: st.into(),
             summary: format!("{} (TPM Spec: {}; read-only — TPM is never cleared)", summary, if spec.is_empty() { "N/A" } else { spec }),
-            details: "Checklist only (not a security guarantee). Device Health Attestation or missing VBS/HVCI often needs a BIOS/firmware update.".into(),
+            details: "Checklist only (not a security guarantee). Device Health Attestation 'Not supported' typically means a firmware update or MDM enrollment is needed, not hardware failure.".into(),
             metrics: vec![
                 format!("TPM Ready: {}", if tpm_ready { "Yes" } else { "No" }),
-                format!("SecureBoot: {}", if secure_boot { "On" } else { "Off" }),
-                format!("HVCI: {}", if hvci_running { "Running" } else { "Off" }),
+                format!("PCR7 Bound: {}", if pcr7_bound { "Yes" } else { "No" }),
+                format!("VBS / HVCI: {}/{}", if vbs_running { "On" } else { "Off" }, if hvci_running { "On" } else { "Off" }),
+                format!("DMA Prot / DHA: {}/{}", if dma_protection { "On" } else { "Off" }, if dha_supported { "OK" } else { "FW Update" }),
             ],
             duration_ms: start.elapsed().as_millis() as u64,
         };
@@ -5265,10 +5321,22 @@ mod tests {
     }
 
     #[test]
+    fn lookup_vendor_npu_tops_maps_known_families() {
+        assert_eq!(lookup_vendor_npu_tops("Intel Core Ultra 7 258V", "Intel AI Boost"), Some(48));
+        assert_eq!(lookup_vendor_npu_tops("AMD Ryzen AI 9 HX 370", "AMD NPU"), Some(50));
+        assert_eq!(lookup_vendor_npu_tops("Qualcomm Snapdragon X Elite", "Hexagon NPU"), Some(45));
+        assert_eq!(lookup_vendor_npu_tops("Intel Core Ultra 7 155H", "Intel AI Boost"), Some(11));
+        assert_eq!(lookup_vendor_npu_tops("Intel Core i5-8350U", ""), None);
+    }
+
+    #[test]
     fn tpm_attestation_checklist_verifies_security_flags() {
-        assert_eq!(evaluate_tpm_attestation(true, true, true, true).0, "pass");
-        assert_eq!(evaluate_tpm_attestation(true, false, true, true).0, "warning");
-        assert_eq!(evaluate_tpm_attestation(true, true, false, false).0, "warning");
+        assert_eq!(evaluate_tpm_attestation(true, true, true, true, true, true, true).0, "pass");
+        let (_, msg) = evaluate_tpm_attestation(true, true, true, true, true, true, false);
+        assert!(msg.contains("firmware update needed"));
+        assert_eq!(evaluate_tpm_attestation(true, false, true, true, true, true, true).0, "warning");
+        assert_eq!(evaluate_tpm_attestation(true, true, false, false, true, true, true).0, "warning");
+        assert_eq!(evaluate_tpm_attestation(true, true, true, true, false, true, true).0, "warning");
     }
 
     #[test]

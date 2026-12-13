@@ -170,7 +170,29 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
         </div>
       )}
 
-      {activeCapture && (
+      {bothRecorded ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {[
+            { title: `Battery Capture @ ${batteryResult.timestamp}`, cap: batteryResult },
+            { title: `PD Charger Capture @ ${pdResult.timestamp}`, cap: pdResult },
+          ].map((col) => (
+            <div key={col.title} className="p-3 rounded-xl space-y-2" style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}>
+              <div className="text-xs font-bold">{col.title} (Peak {col.cap.peakHz} Hz)</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {col.cap.bands.map((b) => (
+                  <div key={b.label} className="p-2 rounded text-[11px]" style={{ background: "var(--bg-hover)" }}>
+                    <div className="font-semibold">{b.label}</div>
+                    <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{b.range}</div>
+                    <div className="font-mono-num">
+                      {b.peakDb} dB · Crest <strong>{b.crestDb} dB</strong>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : activeCapture ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {activeCapture.bands.map((b) => (
             <div key={b.label} className="p-2.5 rounded-lg text-xs" style={{ background: "var(--bg-hover)" }}>
@@ -182,7 +204,7 @@ export default function FanNoiseTest({ onComplete }: FanNoiseTestProps) {
             </div>
           ))}
         </div>
-      )}
+      ) : null}
 
       {comparisonSummary && (
         <div

@@ -662,10 +662,13 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
           <div className="card p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-semibold text-sm">Same-Model Curated Baseline Reference</h3>
+                <h3 className="font-semibold text-sm">Curated Model Baselines ({MODEL_BASELINES.length} models)</h3>
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
                   Detected: <strong>{sysIdentity ? `${sysIdentity.manufacturer} ${sysIdentity.model}` : "Detecting..."}</strong>
-                  {matched ? " (Auto-matched)" : " — No exact built-in baseline for this model; pick a reference below."}
+                  {matched ? " (Auto-matched)" : " — No curated baseline for this model yet; pick a reference below."}
+                </p>
+                <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                  These are curated estimate ranges from Probiq&apos;s model table ({MODEL_BASELINES.length} models), not measured percentiles from contributed scans. No scans have been uploaded — sharing is not built yet.
                 </p>
               </div>
               <select
@@ -688,13 +691,13 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
-                    <div style={{ color: "var(--text-muted)" }}>Expected CPU Score</div>
+                    <div style={{ color: "var(--text-muted)" }}>Curated CPU Range</div>
                     <div className="font-bold font-mono-num mt-0.5">
                       {activeModel.expectedCpuScore[0].toLocaleString()} – {activeModel.expectedCpuScore[1].toLocaleString()}
                     </div>
                   </div>
                   <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
-                    <div style={{ color: "var(--text-muted)" }}>Typical Wear / Temp (P10–P90)</div>
+                    <div style={{ color: "var(--text-muted)" }}>Curated Est. Wear / Temp</div>
                     <div className="font-bold font-mono-num mt-0.5">
                       {activeModel.batteryWearP10P90[0]}–{activeModel.batteryWearP10P90[1]}% · {activeModel.loadTempP10P90[0]}–{activeModel.loadTempP10P90[1]}°C
                     </div>
@@ -706,7 +709,7 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
                     </div>
                   </div>
                   <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-hover)" }}>
-                    <div style={{ color: "var(--text-muted)" }}>Your CPU vs Model ({activeModel.oemChargerWattage}W)</div>
+                    <div style={{ color: "var(--text-muted)" }}>Your CPU vs Curated ({activeModel.oemChargerWattage}W)</div>
                     <div
                       className="font-bold mt-0.5"
                       style={{
@@ -716,13 +719,13 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
                       {cpuScore == null
                         ? "Run CPU Bench"
                         : cpuBelowExpected
-                          ? `${cpuScore.toLocaleString()} (Below P10)`
-                          : `${cpuScore.toLocaleString()} (In/Above P10-P90)`}
+                          ? `${cpuScore.toLocaleString()} (Below Curated Range)`
+                          : `${cpuScore.toLocaleString()} (Within/Above Curated Range)`}
                     </div>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  <span>Baseline updated {activeModel.lastUpdated} · Opt-in anonymized share (serials dropped, Pakistan PDPA &amp; GDPR compliant):</span>
+                  <span>Curated estimate updated {activeModel.lastUpdated} · Not measured percentiles; no serial or personal data copied:</span>
                   <button
                     type="button"
                     className="btn-secondary py-1 px-2.5 text-[11px]"
@@ -732,13 +735,13 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
                         cpu: sysIdentity?.cpu_brand ?? "",
                         ramGb: sysIdentity?.total_memory_gb ?? 0,
                         cpuScore,
-                        sharedAt: new Date().toISOString(),
+                        copiedAt: new Date().toISOString(),
                       };
                       navigator.clipboard?.writeText(JSON.stringify(anon, null, 2));
-                      onToast("Anonymized model metrics copied (no serial or personal data included).");
+                      onToast("Copied — nothing was sent anywhere. Sharing to a database is not built yet.");
                     }}
                   >
-                    Copy Anonymized Baseline (Opt-In)
+                    Copy Anonymised Baseline JSON
                   </button>
                 </div>
                 <ul className="list-disc pl-5 text-xs space-y-1" style={{ color: "var(--text-secondary)" }}>

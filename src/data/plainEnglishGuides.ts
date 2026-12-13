@@ -552,7 +552,7 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
   },
   npu_ai_pc_audit: {
     meaning:
-      "Checks dedicated AI processor (NPU) presence, vendor TOPS class, 16 GB RAM, 256 GB SSD, and Windows 11 24H2 Copilot+ prerequisites.",
+      "Probiq detects the NPU and checks the Copilot+ requirements. TOPS is the vendor's silicon figure for this CPU family, not a measured speed — Probiq does not run a live inference in this build, so it cannot tell you how fast the NPU actually is.",
     action:
       "If no >=40 TOPS NPU is detected, do not pay a 'Copilot+ AI PC' price premium. Update Intel NPU / AMD Ryzen AI / QNN drivers if present.",
     repairCostUsd: [0, 0],
@@ -560,9 +560,9 @@ export const PLAIN_ENGLISH_GUIDES: Record<string, PlainEnglishGuide> = {
   },
   wifi7_deep_audit: {
     meaning:
-      "Wi-Fi 7 / 6 GHz deep capability audit found 6 GHz blocked by WPA2, 320 MHz width capped on pre-24H2 Windows, or weak signal.",
+      "Wi-Fi 7 Signal & Band Audit: Probiq reads the negotiated Wi-Fi 7 link (band, channel, signal %, link Mbps) and the OS build. It does not measure real throughput, channel width, MLO, or the Bluetooth audio codec.",
     action:
-      "Switch router security to WPA3, update to Windows 11 24H2+, and re-run iperf3 against a LAN endpoint to confirm real throughput.",
+      "Switch router security to WPA3 and Windows 11 24H2+ for 6 GHz readiness; test close to the router if signal is <45%.",
     repairCostUsd: [20, 55],
     repairCostPkr: [3500, 9500],
   },

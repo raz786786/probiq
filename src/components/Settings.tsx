@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { KeyRound, Moon, Palette, RefreshCw, Sun } from "lucide-react";
 import { isTauriRuntime } from "../services/backend";
-import { loadWarrantyApiKeys, saveWarrantyApiKeys, type WarrantyApiKeys } from "../services/warrantyApi";
+import {
+  loadWarrantyApiKeys,
+  saveWarrantyApiKeys,
+  testHpWarrantyConnection,
+  type WarrantyApiKeys,
+} from "../services/warrantyApi";
 
 interface SettingsProps {
   theme: "dark" | "light";
@@ -30,6 +35,8 @@ export default function Settings({
 }: SettingsProps) {
   const [warrantyKeys, setWarrantyKeys] = useState<WarrantyApiKeys>(() => loadWarrantyApiKeys());
   const [savedKeysMsg, setSavedKeysMsg] = useState<string | null>(null);
+  const [hpTestMsg, setHpTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [testingHp, setTestingHp] = useState(false);
 
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6">
@@ -165,7 +172,7 @@ export default function Settings({
             style={{ background: "var(--bg-primary)", border: "1px solid var(--border)", color: "var(--text-primary)" }}
           />
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             className="btn-primary py-1.5 px-3 text-xs"
@@ -176,7 +183,28 @@ export default function Settings({
           >
             Save Warranty Keys Locally
           </button>
+          <button
+            type="button"
+            className="btn-secondary py-1.5 px-3 text-xs"
+            disabled={testingHp}
+            onClick={async () => {
+              setTestingHp(true);
+              const res = await testHpWarrantyConnection(
+                warrantyKeys.hpApiKey,
+                warrantyKeys.hpApiSecret
+              );
+              setHpTestMsg({ ok: res.ok, text: res.message });
+              setTestingHp(false);
+            }}
+          >
+            {testingHp ? "Testing HP..." : "Test HP connection"}
+          </button>
           {savedKeysMsg && <span className="text-xs" style={{ color: "var(--green)" }}>{savedKeysMsg}</span>}
+          {hpTestMsg && (
+            <span className="text-xs" style={{ color: hpTestMsg.ok ? "var(--green)" : "var(--red)" }}>
+              {hpTestMsg.text}
+            </span>
+          )}
         </div>
       </div>
 
@@ -184,7 +212,7 @@ export default function Settings({
         <h2 className="font-semibold text-base">Runtime Information</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs" style={{ color: "var(--text-secondary)" }}>
           <div>
-            <strong>Application:</strong> Probiq v2.2.0 — Know what&apos;s inside (Rust + Tauri v2)
+            <strong>Application:</strong> Probiq v2.2.1 — Know what&apos;s inside (Rust + Tauri v2)
           </div>
           <div>
             <strong>Backend Mode:</strong>{" "}

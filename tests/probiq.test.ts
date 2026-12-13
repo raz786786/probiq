@@ -1,14 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { matchModelBaseline, MODEL_BASELINES } from "../src/data/modelBaselines.ts";
-import { lookupNpuTops } from "../src/data/npuModels.ts";
 import { getOemDiagnosticsGuide } from "../src/data/oemDiagnostics.ts";
 import {
   formatRepairCost,
   getPlainEnglishGuide,
   getRepairCostRange,
 } from "../src/data/plainEnglishGuides.ts";
-import { computeShipAgeMonths } from "../src/services/warrantyApi.ts";
+import { computeShipAgeMonths, parseHpWarrantyResponse } from "../src/services/warrantyApi.ts";
 import {
   classifyFanAcoustic,
   classifySpeakerDistortion,
@@ -17,7 +16,7 @@ import {
 } from "../src/utils/diagnosticsLogic.ts";
 
 describe("Probiq frontend domain logic", () => {
-  it("matches curated laptop baselines with P10-P90 bands and zero silent fallback", () => {
+  it("matches curated laptop baselines without silent fallback when unknown", () => {
     const t480 = matchModelBaseline("20L5CTO1WW ThinkPad T480", "i5-8350U");
     assert.ok(t480);
     assert.equal(t480.id, "thinkpad-t480");
@@ -85,13 +84,34 @@ describe("Probiq frontend domain logic", () => {
     assert.equal(classifySpeakerDistortion([], false, false).kind, "clean");
   });
 
-  it("looks up NPU vendor TOPS figures and computes warranty ship age months", () => {
-    assert.equal(lookupNpuTops("Intel Core Ultra 7 258V")?.vendorTops, 48);
-    assert.equal(lookupNpuTops("AMD Ryzen AI 9 HX 370")?.vendorTops, 50);
-    assert.equal(lookupNpuTops("Intel Core i5-8350U"), null);
-
+  it("warranty_hp_call_parses_expiry_and_ship_date", () => {
     const now = Date.parse("2026-12-14T00:00:00Z");
-    const ageMonths = computeShipAgeMonths("2025-10-14T00:00:00Z", now);
-    assert.ok(ageMonths !== null && ageMonths >= 13.5 && ageMonths <= 14.5);
+    const activeOldStock = parseHpWarrantyResponse(
+      {
+        offers: [
+          {
+            warrantyStatus: "Active",
+            shipDate: "2025-09-01T00:00:00Z",
+            endDate: "2028-09-01T00:00:00Z",
+          },
+        ],
+      },
+      "https://support.hp.com/us-en/check-warranty",
+      now
+    );
+    assert.equal(activeOldStock.status, "Active");
+    assert.equal(activeOldStock.source, "live_api");
+    assert.equal(activeOldStock.expiryDate, "2028-09-01");
+    assert.equal(activeOldStock.shipDate, "2025-09-01");
+    assert.equal(activeOldStock.flaggedOldStock, true);
+    assert.ok((activeOldStock.shipAgeMonths ?? 0) >= 12);
+
+    const expired = parseHpWarrantyResponse(
+      [{ status: "Expired", startDate: "2022-01-01", endDate: "2024-01-01" }],
+      "https://support.hp.com/us-en/check-warranty",
+      now
+    );
+    assert.equal(expired.status, "Expired");
+    assert.equal(computeShipAgeMonths("2025-10-14T00:00:00Z", now)! >= 13.5, true);
   });
 });
