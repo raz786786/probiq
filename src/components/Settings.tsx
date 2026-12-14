@@ -18,6 +18,7 @@ interface SettingsProps {
 }
 
 const ACCENTS = [
+  { name: "Probiq Green", value: "#19d67c" },
   { name: "Cobalt Blue", value: "#3b82f6" },
   { name: "Emerald", value: "#10b981" },
   { name: "Violet", value: "#8b5cf6" },
@@ -60,13 +61,13 @@ export default function Settings({
               className={theme === "dark" ? "btn-primary" : "btn-secondary"}
               onClick={() => onThemeChange("dark")}
             >
-              <Moon size={14} /> Dark
+              <Moon size={14} /> Dark black
             </button>
             <button
               className={theme === "light" ? "btn-primary" : "btn-secondary"}
               onClick={() => onThemeChange("light")}
             >
-              <Sun size={14} /> Light
+              <Sun size={14} /> Light white
             </button>
           </div>
         </div>
@@ -215,7 +216,7 @@ export default function Settings({
         <h2 className="font-semibold text-base">Runtime Information</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs" style={{ color: "var(--text-secondary)" }}>
           <div>
-            <strong>Application:</strong> Probiq v2.2.2 — Know what&apos;s inside (Rust + Tauri v2)
+            <strong>Application:</strong> Probiq v2.3.0 — Know what&apos;s inside (Rust + Tauri v2)
           </div>
           <div>
             <strong>Backend Mode:</strong>{" "}

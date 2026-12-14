@@ -1,41 +1,48 @@
 @import "tailwindcss";
 
-:root {
-  --bg-primary: #0b0c0e;
-  --bg-secondary: #111317;
-  --bg-card: #16191f;
-  --bg-hover: #1e222a;
-  --border: #262b35;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-glow: rgba(37, 99, 235, 0.14);
-  --green: #16a34a;
-  --yellow: #d97706;
-  --red: #dc2626;
-  --cyan: #0891b2;
-  --purple: #64748b;
+:root,
+[data-theme="dark"] {
+  --bg-primary: #050607;
+  --bg-secondary: #0c0e10;
+  --bg-card: #121518;
+  --bg-hover: #1a1f24;
+  --border: #22282d;
+  --text-primary: #f4f7f5;
+  --text-secondary: #9aa7a0;
+  --text-muted: #76847d;
+  --accent: #19d67c;
+  --accent-hover: #14b86a;
+  --accent-fg: #04120a;
+  --accent-glow: rgba(25, 214, 124, 0.14);
+  --input-bg: #080a0b;
+  --chip-bg: #151a1d;
+  --green: #19d67c;
+  --yellow: #f59e0b;
+  --red: #f43f5e;
+  --cyan: #0ea5e9;
+  --purple: #9aa7a0;
 }
 
 [data-theme="light"] {
-  --bg-primary: #f5f5f3;
+  --bg-primary: #ffffff;
   --bg-secondary: #ffffff;
   --bg-card: #ffffff;
-  --bg-hover: #f0f1f4;
-  --border: #e2e4e9;
-  --text-primary: #111827;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
-  --accent-glow: rgba(29, 78, 216, 0.1);
+  --bg-hover: #f4f6f5;
+  --border: #e3e8e5;
+  --text-primary: #0a0f0c;
+  --text-secondary: #5f6d65;
+  --text-muted: #6c7a72;
+  --accent: #19d67c;
+  --accent-hover: #14b86a;
+  --accent-fg: #04120a;
+  --accent-glow: rgba(25, 214, 124, 0.14);
+  --input-bg: #ffffff;
+  --chip-bg: #eef3f0;
   --green: #15803d;
   --yellow: #b45309;
   --red: #b91c1c;
   --cyan: #0e7490;
-  --purple: #4b5563;
+  --purple: #5f6d65;
 }
 
 * {
@@ -92,18 +99,44 @@ body {
 
 .btn-primary {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-fg, #04120a);
   border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 7px 14px;
+  border-radius: 10px;
+  padding: 8px 14px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.theme-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--input-bg, var(--bg-primary));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.theme-seg button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 700;
+  font-size: 12px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.theme-seg button.on {
+  background: var(--accent);
+  color: var(--accent-fg, #04120a);
 }
 
 .btn-primary:hover:not(:disabled) {

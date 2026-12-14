@@ -8,6 +8,7 @@ import {
   getRepairCostRange,
 } from "../src/data/plainEnglishGuides.ts";
 import { computeShipAgeMonths, parseHpWarrantyResponse } from "../src/services/warrantyApi.ts";
+import { buildMarketplaceListings, buildPriceSearchQuery } from "../src/services/priceFinder.ts";
 import {
   classifyFanAcoustic,
   classifySpeakerDistortion,
@@ -113,5 +114,62 @@ describe("Probiq frontend domain logic", () => {
     );
     assert.equal(expired.status, "Expired");
     assert.equal(computeShipAgeMonths("2025-10-14T00:00:00Z", now)! >= 13.5, true);
+  });
+
+  it("builds honest Price Finder search queries without guessing blank model names", () => {
+    const cpuGpu = buildPriceSearchQuery({
+      mode: "cpu-gpu",
+      model: "",
+      cpu: "i7-6500U",
+      gpu: "R5 M335",
+      ramGb: "12",
+    });
+    assert.equal(cpuGpu.error, undefined);
+    assert.equal(cpuGpu.query, "i7-6500U R5 M335 laptop");
+    assert.equal(cpuGpu.scoreBreakdown, "CPU 40 + GPU 30 + RAM 10");
+
+    const cpuOnly = buildPriceSearchQuery({
+      mode: "cpu",
+      model: "",
+      cpu: "i7-6500U",
+      gpu: "R5 M335",
+      ramGb: "12",
+    });
+    assert.equal(cpuOnly.query, "i7-6500U laptop 12GB RAM");
+    assert.equal(cpuOnly.scoreBreakdown, "CPU 40 + RAM 10");
+
+    const blankModel = buildPriceSearchQuery({
+      mode: "model",
+      model: "   ",
+      cpu: "i7-6500U",
+      gpu: "R5 M335",
+      ramGb: "12",
+    });
+    assert.equal(blankModel.query, "");
+    assert.ok(blankModel.error?.includes("will not guess a model"));
+
+    const namedModel = buildPriceSearchQuery({
+      mode: "model",
+      model: "Dell Inspiron 5559",
+      cpu: "i7-6500U",
+      gpu: "R5 M335",
+      ramGb: "12",
+    });
+    assert.equal(namedModel.error, undefined);
+    assert.equal(namedModel.query, "Dell Inspiron 5559");
+  });
+
+  it("builds marketplace listing URLs for Pakistan and eBay sold listings", () => {
+    const pk = buildMarketplaceListings("PK", "i7-6500U R5 M335 laptop");
+    assert.equal(pk.length, 3);
+    assert.equal(pk[0].domain, "daraz.pk");
+    assert.ok(pk[0].url.includes("https://www.daraz.pk/catalog/?q=i7-6500U%20R5%20M335%20laptop"));
+    assert.equal(pk[1].domain, "olx.com.pk");
+    assert.ok(pk[1].url.includes("https://www.olx.com.pk/items/q-i7-6500U-R5-M335-laptop"));
+
+    const us = buildMarketplaceListings("US", "i7-6500U laptop");
+    assert.equal(us.length, 3);
+    assert.ok(us[0].url.includes("LH_Sold=1&LH_Complete=1"));
+    assert.ok(us[0].url.includes("_nkw=i7-6500U%20laptop"));
   });
 });
