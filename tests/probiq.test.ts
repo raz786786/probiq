@@ -9,6 +9,8 @@ import {
 } from "../src/data/plainEnglishGuides.ts";
 import { computeShipAgeMonths, parseHpWarrantyResponse } from "../src/services/warrantyApi.ts";
 import { buildMarketplaceListings, buildPriceSearchQuery } from "../src/services/priceFinder.ts";
+import { LANGUAGES, formatTemp, isRtlLanguage, t } from "../src/i18n/translations.ts";
+import { PROBLEM_GROUPS, classifyHonestLabel, getProblemGroupForTest } from "../src/data/problemGroups.ts";
 import {
   classifyFanAcoustic,
   classifySpeakerDistortion,
@@ -171,5 +173,30 @@ describe("Probiq frontend domain logic", () => {
     assert.equal(us.length, 3);
     assert.ok(us[0].url.includes("LH_Sold=1&LH_Complete=1"));
     assert.ok(us[0].url.includes("_nkw=i7-6500U%20laptop"));
+  });
+
+  it("supports 8 languages with RTL for Urdu and Arabic and C/F conversion", () => {
+    assert.equal(LANGUAGES.length, 8);
+    assert.equal(isRtlLanguage("ur"), true);
+    assert.equal(isRtlLanguage("ar"), true);
+    assert.equal(isRtlLanguage("en"), false);
+    assert.equal(t("en", "dash.question"), "Is this Windows laptop healthy?");
+    assert.notEqual(t("ur", "menu.dashboard"), "Dashboard");
+    assert.equal(formatTemp(50, "C"), "50.0°C");
+    assert.equal(formatTemp(50, "F"), "122.0°F");
+  });
+
+  it("groups tests into 10 symptom categories with honest evidence labels", () => {
+    assert.equal(PROBLEM_GROUPS.length, 10);
+    assert.equal(getProblemGroupForTest("battery_voltage_drop", "Power & Battery"), "battery");
+    assert.equal(getProblemGroupForTest("cpu", "CPU & Processor"), "slow");
+    assert.equal(getProblemGroupForTest("ssd_tbw_endurance", "Storage (SSD / HDD)"), "storage");
+    assert.equal(classifyHonestLabel("manual_hinge", "interactive", "pass"), "Cannot verify in software");
+    assert.equal(classifyHonestLabel("npu_ai_readiness", "auto", "pass"), "Consistent");
+    assert.equal(classifyHonestLabel("cpu", "auto", "pending"), "Not checked");
+    assert.equal(classifyHonestLabel("cpu", "auto", "pass"), "Verified");
+
+    const eur = formatRepairCost([100, 200], "EUR");
+    assert.ok(eur.includes("€100–€200"));
   });
 });

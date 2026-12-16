@@ -6,7 +6,6 @@ import {
   Bluetooth,
   Camera,
   CheckCircle2,
-  ClipboardCheck,
   Copy,
   Cpu,
   ExternalLink,
@@ -44,7 +43,6 @@ import {
 } from "../services/autoMediaProbes";
 import {
   collectSystemIdentity,
-  runCounterfeitSsdAudit,
   runHardwareTest,
 } from "../services/backend";
 import { lookupLiveWarranty } from "../services/warrantyApi";
@@ -55,6 +53,13 @@ import {
   type RepairCurrency,
 } from "../data/plainEnglishGuides";
 import { matchModelBaseline } from "../data/modelBaselines";
+import {
+  PROBLEM_GROUPS,
+  classifyHonestLabel,
+  getProblemGroupForTest,
+  type ProblemGroupId,
+} from "../data/problemGroups";
+import type { AppPreferences } from "../i18n/translations";
 import type {
   AutoHardwareTestResult,
   LaptopReport,
@@ -63,7 +68,6 @@ import type {
   TestStatus,
 } from "../types/hardware";
 import StatusBadge from "./StatusBadge";
-import BuyerToolkit from "./BuyerToolkit";
 import AudioTest from "./tests/AudioTest";
 import BiometricsSensorsTest from "./tests/BiometricsSensorsTest";
 import DisplayTest from "./tests/DisplayTest";
@@ -80,6 +84,8 @@ import WebcamTest from "./tests/WebcamTest";
 
 interface LaptopTestLabProps {
   onToast: (msg: string) => void;
+  initialSymptom?: ProblemGroupId | null;
+  prefs?: AppPreferences;
 }
 
 interface AutoRowState {
@@ -455,14 +461,16 @@ function loadSavedLab(): {
   }
 }
 
-export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
+export default function LaptopTestLab({ onToast, initialSymptom = null, prefs }: LaptopTestLabProps) {
   const initialLab = useMemo(() => loadSavedLab(), []);
-  const [mode, setMode] = useState<"auto" | "manual" | "buyer">("auto");
+  const [mode, setMode] = useState<"auto" | "manual">("auto");
+  const [groupBy, setGroupBy] = useState<"symptom" | "component">("symptom");
   const [tests, setTests] = useState<AutoRowState[]>(initialLab.tests);
   const [runningAll, setRunningAll] = useState(false);
   const [completedCount, setCompletedCount] = useState(0);
   const [filter, setFilter] = useState<"all" | "fail" | "warning" | "pass">("all");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedSymptom, setSelectedSymptom] = useState<ProblemGroupId | null>(initialSymptom);
   const [searchQuery, setSearchQuery] = useState("");
   const [identity, setIdentity] = useState<SystemIdentity | null>(initialLab.identity);
   const [inspectorNote, setInspectorNote] = useState(initialLab.inspectorNote);
@@ -475,12 +483,23 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
   const [liveWarrantyNote, setLiveWarrantyNote] = useState<string | null>(null);
   const [lookingUpWarranty, setLookingUpWarranty] = useState(false);
   const [currency, setCurrency] = useState<RepairCurrency>(() => {
+    if (prefs?.currency) return prefs.currency;
     try {
       return localStorage.getItem(CURRENCY_KEY) === "PKR" ? "PKR" : "USD";
     } catch {
       return "USD";
     }
   });
+
+  useEffect(() => {
+    if (initialSymptom !== undefined) {
+      setSelectedSymptom(initialSymptom ?? null);
+      if (initialSymptom) {
+        setGroupBy("symptom");
+        setMode("auto");
+      }
+    }
+  }, [initialSymptom]);
 
   useEffect(() => {
     if (!identity) {
@@ -591,37 +610,11 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
     }
   };
 
-  const runCounterfeitSsdWithExpected = async (
-    advBus: string,
-    advGb: number
-  ): Promise<TestStatus> => {
-    const id = "counterfeit_ssd_check";
-    updateRow(id, { status: "running" });
-    try {
-      const res = await runCounterfeitSsdAudit(advBus, advGb);
-      updateRow(id, {
-        status: res.status,
-        summary: res.summary,
-        details: res.details,
-        metrics: res.metrics,
-        duration_ms: res.duration_ms,
-        checked_at: new Date().toISOString(),
-      });
-      return res.status;
-    } catch (e) {
-      updateRow(id, {
-        status: "fail",
-        summary: `Probe error: ${String(e)}`,
-        checked_at: new Date().toISOString(),
-      });
-      return "fail";
-    }
-  };
-
   const runAllTests = async () => {
     setRunningAll(true);
     setTests(INITIAL_AUTO_TESTS);
     setSelectedCategory(null);
+    setSelectedSymptom(null);
     setCompletedCount(0);
     setFilter("all");
     acousticCacheRef.current = null;
@@ -794,10 +787,26 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
     });
   }, [tests]);
 
+  const symptomRollup = useMemo(() => {
+    return PROBLEM_GROUPS.map((grp) => {
+      const items = tests.filter((t) => getProblemGroupForTest(t.id, t.category) === grp.id);
+      const passed = items.filter((t) => t.status === "pass").length;
+      const warning = items.filter((t) => t.status === "warning").length;
+      const fail = items.filter((t) => t.status === "fail").length;
+      const done = items.filter((t) => t.status !== "pending" && t.status !== "running").length;
+      const verdict =
+        fail > 0 ? "FAULTY" : warning > 0 ? "CAUTION" : passed > 0 && done === items.length ? "HEALTHY" : done > 0 ? "SCANNING" : "PENDING";
+      return { id: grp.id, category: grp.label, total: items.length, passed, warning, fail, done, verdict };
+    });
+  }, [tests]);
+
   const visibleTests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tests.filter((t) => {
-      if (selectedCategory && t.category !== selectedCategory) return false;
+      if (groupBy === "component" && selectedCategory && t.category !== selectedCategory) return false;
+      if (groupBy === "symptom" && selectedSymptom && getProblemGroupForTest(t.id, t.category) !== selectedSymptom) {
+        return false;
+      }
       if (filter !== "all" && t.status !== filter) return false;
       if (!q) return true;
       return (
@@ -806,15 +815,22 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
         t.summary.toLowerCase().includes(q)
       );
     });
-  }, [tests, filter, selectedCategory, searchQuery]);
+  }, [tests, filter, groupBy, selectedCategory, selectedSymptom, searchQuery]);
 
   const groupedVisibleTests = useMemo(() => {
+    if (groupBy === "symptom") {
+      return PROBLEM_GROUPS.map((grp) => {
+        const items = visibleTests.filter((t) => getProblemGroupForTest(t.id, t.category) === grp.id);
+        const rollup = symptomRollup.find((c) => c.id === grp.id);
+        return { category: grp.label, items, rollup };
+      }).filter((g) => g.items.length > 0);
+    }
     return COMPONENT_GROUPS.map((category) => {
       const items = visibleTests.filter((t) => t.category === category);
       const rollup = componentRollup.find((c) => c.category === category);
       return { category, items, rollup };
     }).filter((g) => g.items.length > 0);
-  }, [visibleTests, componentRollup]);
+  }, [visibleTests, groupBy, symptomRollup, componentRollup]);
 
   const fallbackIdentity: SystemIdentity = identity ?? {
     status: "pass",
@@ -1151,20 +1167,32 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
               className={mode === "auto" ? "btn-primary" : "btn-secondary"}
               onClick={() => setMode("auto")}
             >
-              <Cpu size={14} /> Automated Ledger ({tests.length})
-            </button>
-            <button
-              className={mode === "buyer" ? "btn-primary" : "btn-secondary"}
-              onClick={() => setMode("buyer")}
-            >
-              <ClipboardCheck size={14} /> Buyer Toolkit (5 Reddit Checks)
+              <Cpu size={14} /> Automated Tests ({tests.length})
             </button>
             <button
               className={mode === "manual" ? "btn-primary" : "btn-secondary"}
               onClick={() => setMode("manual")}
             >
-              <Wrench size={14} /> Physical Eye/Key Check (Optional)
+              <Wrench size={14} /> Guided Physical Checks (12)
             </button>
+            {mode === "auto" && (
+              <div className="flex gap-1 ml-1">
+                <button
+                  type="button"
+                  onClick={() => setGroupBy("symptom")}
+                  className={groupBy === "symptom" ? "btn-primary py-1 px-2.5 text-xs" : "btn-secondary py-1 px-2.5 text-xs"}
+                >
+                  By Problem (10)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGroupBy("component")}
+                  className={groupBy === "component" ? "btn-primary py-1 px-2.5 text-xs" : "btn-secondary py-1 px-2.5 text-xs"}
+                >
+                  By Component (11)
+                </button>
+              </div>
+            )}
           </div>
 
           {mode === "auto" && (
@@ -1233,7 +1261,7 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
         )}
       </div>
 
-      {/* Hardware Component Fault Map */}
+      {/* Problem / Component Health Map */}
       {mode === "auto" && (
         <div className="card p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1241,67 +1269,122 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
               className="text-xs font-semibold uppercase tracking-wider"
               style={{ color: "var(--text-secondary)" }}
             >
-              Hardware & Software Component Health Map ({COMPONENT_GROUPS.length} Groups)
+              {groupBy === "symptom"
+                ? `Grouped by Symptom (${PROBLEM_GROUPS.length} Problems)`
+                : `Hardware & Software Component Health Map (${COMPONENT_GROUPS.length} Groups)`}
             </span>
-            {selectedCategory && (
+            {(selectedCategory || selectedSymptom) && (
               <button
                 className="btn-secondary py-0.5 px-2.5 text-xs"
-                onClick={() => setSelectedCategory(null)}
+                onClick={() => {
+                  setSelectedCategory(null);
+                  setSelectedSymptom(null);
+                }}
               >
-                Show All Components ({tests.length})
+                Show All ({tests.length})
               </button>
             )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-            {componentRollup.map((c) => {
-              const active = selectedCategory === c.category;
-              const badgeColor =
-                c.verdict === "FAULTY"
-                  ? "var(--red)"
-                  : c.verdict === "CAUTION"
-                    ? "var(--yellow)"
-                    : c.verdict === "HEALTHY"
-                      ? "var(--green)"
-                      : "var(--text-muted)";
-              return (
-                <button
-                  key={c.category}
-                  type="button"
-                  onClick={() =>
-                    setSelectedCategory((prev) => (prev === c.category ? null : c.category))
-                  }
-                  className="text-left p-2.5 rounded-lg transition-all cursor-pointer"
-                  style={{
-                    background: active ? "rgba(37, 99, 235, 0.14)" : "var(--bg-primary)",
-                    border: `1px solid ${
-                      active
-                        ? "var(--accent)"
-                        : c.fail > 0
-                          ? "rgba(220, 38, 38, 0.45)"
-                          : c.warning > 0
-                            ? "rgba(217, 119, 6, 0.4)"
-                            : "var(--border)"
-                    }`,
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-xs font-semibold truncate">{c.category}</span>
-                    <span
-                      className="text-[10px] font-bold font-mono-num shrink-0"
-                      style={{ color: badgeColor }}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            {groupBy === "symptom"
+              ? symptomRollup.map((c) => {
+                  const active = selectedSymptom === c.id;
+                  const badgeColor =
+                    c.verdict === "FAULTY"
+                      ? "var(--red)"
+                      : c.verdict === "CAUTION"
+                        ? "var(--yellow)"
+                        : c.verdict === "HEALTHY"
+                          ? "var(--green)"
+                          : "var(--text-muted)";
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedSymptom((prev) => (prev === c.id ? null : c.id))
+                      }
+                      className="text-left p-2.5 rounded-lg transition-all cursor-pointer"
+                      style={{
+                        background: active ? "var(--accent-glow)" : "var(--bg-primary)",
+                        border: `1px solid ${
+                          active
+                            ? "var(--accent)"
+                            : c.fail > 0
+                              ? "rgba(220, 38, 38, 0.45)"
+                              : c.warning > 0
+                                ? "rgba(217, 119, 6, 0.4)"
+                                : "var(--border)"
+                        }`,
+                      }}
                     >
-                      {c.verdict}
-                    </span>
-                  </div>
-                  <div
-                    className="text-[11px] font-mono-num mt-1"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    {c.passed}P · {c.warning}W · {c.fail}F ({c.total})
-                  </div>
-                </button>
-              );
-            })}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-semibold truncate">{c.category}</span>
+                        <span
+                          className="text-[10px] font-bold font-mono-num shrink-0"
+                          style={{ color: badgeColor }}
+                        >
+                          {c.verdict}
+                        </span>
+                      </div>
+                      <div
+                        className="text-[11px] font-mono-num mt-1"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        {c.passed}P · {c.warning}W · {c.fail}F ({c.total})
+                      </div>
+                    </button>
+                  );
+                })
+              : componentRollup.map((c) => {
+                  const active = selectedCategory === c.category;
+                  const badgeColor =
+                    c.verdict === "FAULTY"
+                      ? "var(--red)"
+                      : c.verdict === "CAUTION"
+                        ? "var(--yellow)"
+                        : c.verdict === "HEALTHY"
+                          ? "var(--green)"
+                          : "var(--text-muted)";
+                  return (
+                    <button
+                      key={c.category}
+                      type="button"
+                      onClick={() =>
+                        setSelectedCategory((prev) => (prev === c.category ? null : c.category))
+                      }
+                      className="text-left p-2.5 rounded-lg transition-all cursor-pointer"
+                      style={{
+                        background: active ? "var(--accent-glow)" : "var(--bg-primary)",
+                        border: `1px solid ${
+                          active
+                            ? "var(--accent)"
+                            : c.fail > 0
+                              ? "rgba(220, 38, 38, 0.45)"
+                              : c.warning > 0
+                                ? "rgba(217, 119, 6, 0.4)"
+                                : "var(--border)"
+                        }`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-semibold truncate">{c.category}</span>
+                        <span
+                          className="text-[10px] font-bold font-mono-num shrink-0"
+                          style={{ color: badgeColor }}
+                        >
+                          {c.verdict}
+                        </span>
+                      </div>
+                      <div
+                        className="text-[11px] font-mono-num mt-1"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        {c.passed}P · {c.warning}W · {c.fail}F ({c.total})
+                      </div>
+                    </button>
+                  );
+                })}
           </div>
         </div>
       )}
@@ -1390,8 +1473,18 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
                                 </div>
                               </div>
                             </td>
-                            <td className="py-3 px-3 align-top">
+                            <td className="py-3 px-3 align-top space-y-1">
                               <StatusBadge status={t.status} />
+                              <div
+                                className="text-[10px] font-mono-num px-1.5 py-0.5 rounded inline-block"
+                                style={{
+                                  background: "var(--bg-secondary)",
+                                  border: "1px solid var(--border)",
+                                  color: "var(--text-muted)",
+                                }}
+                              >
+                                {classifyHonestLabel(t.id, "auto", t.status)}
+                              </div>
                             </td>
                             <td className="py-3 px-3 align-top space-y-1">
                               <div className="text-[13px] font-medium">{t.summary}</div>
@@ -1520,18 +1613,6 @@ export default function LaptopTestLab({ onToast }: LaptopTestLabProps) {
             />
           </div>
         </>
-      )}
-
-      {mode === "buyer" && (
-        <BuyerToolkit
-          identity={identity}
-          testStatuses={Object.fromEntries(
-            tests.map((t) => [t.id, { status: t.status, summary: t.summary, details: t.details }])
-          )}
-          onRunProbe={runSingle}
-          onRunCounterfeitSsd={runCounterfeitSsdWithExpected}
-          onToast={onToast}
-        />
       )}
 
       {mode === "manual" && (

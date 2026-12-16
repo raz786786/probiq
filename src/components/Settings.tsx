@@ -1,5 +1,16 @@
 import { useState } from "react";
-import { KeyRound, Moon, Palette, RefreshCw, Sun } from "lucide-react";
+import { Globe, KeyRound, Moon, Palette, RefreshCw, Sun } from "lucide-react";
+import {
+  LANGUAGES,
+  REGIONS,
+  isRtlLanguage,
+  t,
+  type AppLanguage,
+  type AppPreferences,
+  type DateFormatOption,
+  type TempUnit,
+} from "../i18n/translations";
+import type { RepairCurrency } from "../data/plainEnglishGuides";
 import { isTauriRuntime } from "../services/backend";
 import {
   loadWarrantyApiKeys,
@@ -15,6 +26,8 @@ interface SettingsProps {
   onAccentChange: (c: string) => void;
   refreshIntervalMs: number;
   onRefreshIntervalChange: (ms: number) => void;
+  prefs: AppPreferences;
+  onPrefsChange: (next: AppPreferences) => void;
 }
 
 const ACCENTS = [
@@ -33,6 +46,8 @@ export default function Settings({
   onAccentChange,
   refreshIntervalMs,
   onRefreshIntervalChange,
+  prefs,
+  onPrefsChange,
 }: SettingsProps) {
   const [warrantyKeys, setWarrantyKeys] = useState<WarrantyApiKeys>(() => loadWarrantyApiKeys());
   const [savedKeysMsg, setSavedKeysMsg] = useState<string | null>(null);
@@ -42,10 +57,119 @@ export default function Settings({
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t(prefs.language, "settings.title")}</h1>
         <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-          Appearance, telemetry polling, and runtime environment
+          Language, region, units, appearance, telemetry polling, and warranty keys
         </p>
+      </div>
+
+      {/* Language, Region, Temperature & Currency */}
+      <div className="card p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <Globe size={18} color="var(--accent)" />
+          <div>
+            <h2 className="font-semibold text-base">International, Language &amp; Units</h2>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Applies across every screen — Urdu and Arabic switch layout to RTL automatically
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label className="block font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
+              {t(prefs.language, "settings.language")}
+            </label>
+            <select
+              value={prefs.language}
+              onChange={(e) => onPrefsChange({ ...prefs, language: e.target.value as AppLanguage })}
+              className="w-full px-3 py-2 rounded-lg outline-none"
+              style={{ background: "var(--input-bg, var(--bg-primary))", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label} — {l.nativeLabel}{l.rtl ? " (RTL)" : ""}
+                </option>
+              ))}
+            </select>
+            {isRtlLanguage(prefs.language) && (
+              <div className="text-[11px] mt-1 font-semibold" style={{ color: "var(--accent)" }}>
+                RTL layout active
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
+              {t(prefs.language, "settings.region")}
+            </label>
+            <select
+              value={prefs.region}
+              onChange={(e) => onPrefsChange({ ...prefs, region: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg outline-none"
+              style={{ background: "var(--input-bg, var(--bg-primary))", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+            >
+              {REGIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
+              Date format
+            </label>
+            <select
+              value={prefs.dateFormat}
+              onChange={(e) => onPrefsChange({ ...prefs, dateFormat: e.target.value as DateFormatOption })}
+              className="w-full px-3 py-2 rounded-lg outline-none"
+              style={{ background: "var(--input-bg, var(--bg-primary))", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+            >
+              <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+              <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+              <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
+              {t(prefs.language, "settings.tempUnit")}
+            </label>
+            <div className="flex gap-2">
+              {(["C", "F"] as TempUnit[]).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => onPrefsChange({ ...prefs, tempUnit: u })}
+                  className={prefs.tempUnit === u ? "btn-primary py-1.5 px-3 text-xs flex-1" : "btn-secondary py-1.5 px-3 text-xs flex-1"}
+                >
+                  °{u}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
+              {t(prefs.language, "settings.currency")}
+            </label>
+            <select
+              value={prefs.currency}
+              onChange={(e) => onPrefsChange({ ...prefs, currency: e.target.value as RepairCurrency })}
+              className="w-full px-3 py-2 rounded-lg outline-none"
+              style={{ background: "var(--input-bg, var(--bg-primary))", border: "1px solid var(--border)", color: "var(--text-primary)" }}
+            >
+              <option value="USD">USD ($) — US est.</option>
+              <option value="PKR">PKR (Rs) — PK est.</option>
+              <option value="EUR">EUR (€) — EU est.</option>
+              <option value="GBP">GBP (£) — UK est.</option>
+              <option value="AED">AED — UAE est.</option>
+              <option value="INR">INR (₹) — IN est.</option>
+            </select>
+          </div>
+        </div>
       </div>
 
       <div className="card p-6 space-y-5">
@@ -216,7 +340,7 @@ export default function Settings({
         <h2 className="font-semibold text-base">Runtime Information</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs" style={{ color: "var(--text-secondary)" }}>
           <div>
-            <strong>Application:</strong> Probiq v2.3.0 — Know what&apos;s inside (Rust + Tauri v2)
+            <strong>Application:</strong> Probiq v2.4.0 — Know what&apos;s inside (Rust + Tauri v2)
           </div>
           <div>
             <strong>Backend Mode:</strong>{" "}

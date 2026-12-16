@@ -1,4 +1,4 @@
-export type RepairCurrency = "USD" | "PKR";
+export type RepairCurrency = "USD" | "PKR" | "EUR" | "GBP" | "AED" | "INR";
 
 export interface PlainEnglishGuide {
   meaning: string;
@@ -7,6 +7,15 @@ export interface PlainEnglishGuide {
   repairCostUsd?: [number, number];
   repairCostPkr?: [number, number];
 }
+
+const USD_RATES: Record<RepairCurrency, { mult: number; roundTo: number; label: string }> = {
+  USD: { mult: 1, roundTo: 1, label: "US est." },
+  PKR: { mult: 280, roundTo: 500, label: "PK est." },
+  EUR: { mult: 0.92, roundTo: 5, label: "EU est." },
+  GBP: { mult: 0.79, roundTo: 5, label: "UK est." },
+  AED: { mult: 3.67, roundTo: 10, label: "UAE est." },
+  INR: { mult: 84, roundTo: 100, label: "IN est." },
+};
 
 export function getRepairCostRange(
   guide: PlainEnglishGuide,
@@ -22,17 +31,34 @@ export function getRepairCostRange(
     }
     return null;
   }
-  return guide.repairCostUsd && guide.repairCostUsd[1] > 0 ? guide.repairCostUsd : null;
+  if (!guide.repairCostUsd || guide.repairCostUsd[1] <= 0) return null;
+  if (currency === "USD") return guide.repairCostUsd;
+  const cfg = USD_RATES[currency];
+  return [
+    Math.max(cfg.roundTo, Math.round((guide.repairCostUsd[0] * cfg.mult) / cfg.roundTo) * cfg.roundTo),
+    Math.max(cfg.roundTo, Math.round((guide.repairCostUsd[1] * cfg.mult) / cfg.roundTo) * cfg.roundTo),
+  ];
 }
 
 export function formatRepairCost(
   range: [number, number],
   currency: RepairCurrency
 ): string {
-  if (currency === "PKR") {
-    return `PKR ${range[0].toLocaleString()}–${range[1].toLocaleString()} (PK est.)`;
+  const estDate = "est. Dec 2026";
+  switch (currency) {
+    case "PKR":
+      return `PKR ${range[0].toLocaleString()}–${range[1].toLocaleString()} (PK est.)`;
+    case "EUR":
+      return `€${range[0].toLocaleString()}–€${range[1].toLocaleString()} (EU ${estDate})`;
+    case "GBP":
+      return `£${range[0].toLocaleString()}–£${range[1].toLocaleString()} (UK ${estDate})`;
+    case "AED":
+      return `AED ${range[0].toLocaleString()}–${range[1].toLocaleString()} (UAE ${estDate})`;
+    case "INR":
+      return `₹${range[0].toLocaleString()}–₹${range[1].toLocaleString()} (IN ${estDate})`;
+    default:
+      return `$${range[0]}–$${range[1]} (US est.)`;
   }
-  return `$${range[0]}–$${range[1]} (US est.)`;
 }
 
 /**

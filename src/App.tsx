@@ -1,64 +1,72 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   Bot,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Command,
-  GitCompare,
+  FileCheck2,
   Home,
   Laptop,
   Moon,
   Network,
   Search,
-  ShoppingBag,
+  Settings as SettingsIcon,
   Stethoscope,
-  Store,
   Sun,
   Wrench,
   Zap,
 } from "lucide-react";
+import type { ProblemGroupId } from "./data/problemGroups";
+import {
+  isRtlLanguage,
+  loadAppPreferences,
+  saveAppPreferences,
+  t,
+  type AppPreferences,
+  type TranslationKey,
+} from "./i18n/translations";
 import AiAssistant from "./components/AiAssistant";
 import Benchmarks from "./components/Benchmarks";
-import BuyerHub from "./components/BuyerHub";
-import CompareHub from "./components/CompareHub";
-import Diagnostics from "./components/Diagnostics";
-import HomeHub, { type CheckSubTabId, type MainMenuId } from "./components/HomeHub";
+import HomeHub, { type DiagnoseSubTabId, type MainMenuId } from "./components/HomeHub";
 import LaptopTestLab from "./components/LaptopTestLab";
+import MonitorHub from "./components/MonitorHub";
 import NetworkSuite from "./components/NetworkSuite";
-import ShopHub from "./components/ShopHub";
+import ProblemsHub from "./components/ProblemsHub";
+import ReportsHub from "./components/ReportsHub";
+import Settings from "./components/Settings";
 import Utilities from "./components/Utilities";
 import { isTauriRuntime } from "./services/backend";
 
 interface NavItem {
   id: MainMenuId;
-  label: string;
-  subtitle: string;
+  labelKey: TranslationKey;
+  subKey: TranslationKey;
   Icon: typeof Home;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: "home", label: "Home", subtitle: "Start here", Icon: Home },
-  { id: "check", label: "Check", subtitle: "71 tests · 12 guided", Icon: CheckCircle2 },
-  { id: "buyer", label: "Buyer", subtitle: "Verify + find prices", Icon: ShoppingBag },
-  { id: "compare", label: "Compare", subtitle: "Model baselines", Icon: GitCompare },
-  { id: "shop", label: "Shop", subtitle: "Warranty + settings", Icon: Store },
+  { id: "dashboard", labelKey: "menu.dashboard", subKey: "menu.dashboardSub", Icon: Home },
+  { id: "diagnose", labelKey: "menu.diagnose", subKey: "menu.diagnoseSub", Icon: Stethoscope },
+  { id: "monitor", labelKey: "menu.monitor", subKey: "menu.monitorSub", Icon: Activity },
+  { id: "problems", labelKey: "menu.problems", subKey: "menu.problemsSub", Icon: AlertTriangle },
+  { id: "reports", labelKey: "menu.reports", subKey: "menu.reportsSub", Icon: FileCheck2 },
+  { id: "settings", labelKey: "menu.settings", subKey: "menu.settingsSub", Icon: SettingsIcon },
 ];
 
-interface CheckSubItem {
-  id: CheckSubTabId;
+interface DiagnoseSubItem {
+  id: DiagnoseSubTabId;
   label: string;
   Icon: typeof Laptop;
 }
 
-const CHECK_SUB_TABS: CheckSubItem[] = [
-  { id: "lab", label: "71 Tests & 12 Guided", Icon: Laptop },
-  { id: "benchmarks", label: "Benchmarks & Stress", Icon: Zap },
-  { id: "diagnostics", label: "Health & Logs", Icon: Stethoscope },
-  { id: "utilities", label: "OS Utilities", Icon: Wrench },
-  { id: "network", label: "Network Suite", Icon: Network },
-  { id: "ai", label: "AI Advisor", Icon: Bot },
+const DIAGNOSE_SUB_TABS: DiagnoseSubItem[] = [
+  { id: "lab", label: "71 Tests & 12 Guided (By Problem)", Icon: Laptop },
+  { id: "benchmarks", label: "Benchmarks & Thermal Stress", Icon: Zap },
+  { id: "utilities", label: "System (Drivers, Firmware & Win11)", Icon: Wrench },
+  { id: "network", label: "Network Problems", Icon: Network },
+  { id: "ai", label: "Diagnostic Advisor", Icon: Bot },
 ];
 
 interface QuickJumpItem {
@@ -66,28 +74,30 @@ interface QuickJumpItem {
   label: string;
   group: string;
   tab: MainMenuId;
-  sub?: CheckSubTabId;
+  sub?: DiagnoseSubTabId;
   Icon: typeof Home;
 }
 
 const QUICK_JUMPS: QuickJumpItem[] = [
-  { key: "home", label: "Home — Start here & live hardware", group: "Menu", tab: "home", Icon: Home },
-  { key: "check-lab", label: "Check — 71 Hardware Tests & 12 Guided", group: "Check", tab: "check", sub: "lab", Icon: Laptop },
-  { key: "check-bench", label: "Benchmarks & Stress (CPU / GPU / Thermal)", group: "Check", tab: "check", sub: "benchmarks", Icon: Zap },
-  { key: "check-diag", label: "Health & Logs (System Events & Score)", group: "Check", tab: "check", sub: "diagnostics", Icon: Stethoscope },
-  { key: "check-util", label: "OS Utilities (Maintenance & Cleanup)", group: "Check", tab: "check", sub: "utilities", Icon: Wrench },
-  { key: "check-net", label: "Network Suite (Speed, Ping, DNS & Ports)", group: "Check", tab: "check", sub: "network", Icon: Network },
-  { key: "check-ai", label: "AI Advisor (Hardware Diagnostic Report)", group: "Check", tab: "check", sub: "ai", Icon: Bot },
-  { key: "buyer", label: "Buyer — Price Finder & Seller Listing Verifier", group: "Buyer", tab: "buyer", Icon: ShoppingBag },
-  { key: "compare", label: "Compare — 12 Curated Model Baselines", group: "Compare", tab: "compare", Icon: GitCompare },
-  { key: "shop", label: "Shop & Settings — Warranty Lookup & API Keys", group: "Shop", tab: "shop", Icon: Store },
+  { key: "dashboard", label: "Dashboard — Is this laptop healthy?", group: "Menu", tab: "dashboard", Icon: Home },
+  { key: "diagnose-lab", label: "Diagnose — 71 Tests & 12 Guided (By Symptom)", group: "Diagnose", tab: "diagnose", sub: "lab", Icon: Laptop },
+  { key: "diagnose-bench", label: "Benchmarks & Thermal Stress", group: "Diagnose", tab: "diagnose", sub: "benchmarks", Icon: Zap },
+  { key: "diagnose-sys", label: "System — Drivers, Firmware & Win11 Eligibility", group: "Diagnose", tab: "diagnose", sub: "utilities", Icon: Wrench },
+  { key: "diagnose-net", label: "Network Diagnostics", group: "Diagnose", tab: "diagnose", sub: "network", Icon: Network },
+  { key: "diagnose-ai", label: "Diagnostic Advisor", group: "Diagnose", tab: "diagnose", sub: "ai", Icon: Bot },
+  { key: "monitor", label: "Monitor — Live Sensors, Alerts & Trends", group: "Menu", tab: "monitor", Icon: Activity },
+  { key: "problems", label: "Problems — Worst First & Retest", group: "Menu", tab: "problems", Icon: AlertTriangle },
+  { key: "reports", label: "Reports — SHA-256 Sealed Proof & Exports", group: "Menu", tab: "reports", Icon: FileCheck2 },
+  { key: "settings", label: "Settings — Language, Region, Units & Theme", group: "Menu", tab: "settings", Icon: SettingsIcon },
 ];
 
 const DARK_TEXT_ACCENTS = new Set(["#19d67c", "#10b981", "#06b6d4", "#f59e0b"]);
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<MainMenuId>("home");
-  const [checkSubTab, setCheckSubTab] = useState<CheckSubTabId>("lab");
+  const [activeTab, setActiveTab] = useState<MainMenuId>("dashboard");
+  const [diagnoseSubTab, setDiagnoseSubTab] = useState<DiagnoseSubTabId>("lab");
+  const [diagnoseSymptom, setDiagnoseSymptom] = useState<ProblemGroupId | null>(null);
+  const [prefs, setPrefs] = useState<AppPreferences>(() => loadAppPreferences());
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     try {
       const saved = localStorage.getItem("probiq_theme");
@@ -111,6 +121,12 @@ export default function App() {
       // Ignore storage errors
     }
   }, [theme]);
+
+  useEffect(() => {
+    saveAppPreferences(prefs);
+    document.documentElement.lang = prefs.language;
+    document.documentElement.dir = isRtlLanguage(prefs.language) ? "rtl" : "ltr";
+  }, [prefs]);
 
   useEffect(() => {
     document.documentElement.style.setProperty("--accent", accentColor);
@@ -143,9 +159,17 @@ export default function App() {
     }, 4500);
   };
 
-  const navigate = (tab: MainMenuId, checkSub?: CheckSubTabId) => {
+  const navigate = (
+    tab: MainMenuId,
+    opts?: { sub?: DiagnoseSubTabId; symptom?: ProblemGroupId }
+  ) => {
     setActiveTab(tab);
-    if (checkSub) setCheckSubTab(checkSub);
+    if (opts?.sub) setDiagnoseSubTab(opts.sub);
+    if (opts?.symptom !== undefined) {
+      setDiagnoseSymptom(opts.symptom);
+    } else if (tab !== "diagnose") {
+      setDiagnoseSymptom(null);
+    }
   };
 
   const filteredCommands = useMemo(() => {
@@ -201,7 +225,7 @@ export default function App() {
                 type="text"
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}
-                placeholder="Jump to module (Home, Check, Price Finder, Benchmarks, Settings)..."
+                placeholder="Jump to Dashboard, Diagnose, Monitor, Problems, Reports, Settings..."
                 className="w-full bg-transparent outline-none text-sm"
                 style={{ color: "var(--text-primary)" }}
               />
@@ -213,12 +237,12 @@ export default function App() {
               {filteredCommands.map((item) => {
                 const Icon = item.Icon;
                 const isSelected =
-                  activeTab === item.tab && (!item.sub || checkSubTab === item.sub);
+                  activeTab === item.tab && (!item.sub || diagnoseSubTab === item.sub);
                 return (
                   <button
                     key={item.key}
                     onClick={() => {
-                      navigate(item.tab, item.sub);
+                      navigate(item.tab, { sub: item.sub });
                       setCmdOpen(false);
                     }}
                     className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm cursor-pointer text-left"
@@ -241,11 +265,11 @@ export default function App() {
         </div>
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar (6 Menus Only) */}
       <aside
         className="flex flex-col shrink-0 border-r"
         style={{
-          width: collapsed ? 72 : 244,
+          width: collapsed ? 72 : 246,
           background: "var(--bg-secondary)",
           borderColor: "var(--border)",
           padding: "18px 12px",
@@ -262,19 +286,21 @@ export default function App() {
             <div className="overflow-hidden">
               <div className="font-extrabold text-base tracking-tight leading-tight">Probiq</div>
               <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Know what&apos;s inside
+                Laptop Problem Finder
               </div>
             </div>
           )}
         </div>
 
         <nav className="flex-1 space-y-1.5 overflow-y-auto">
-          {NAV_ITEMS.map(({ id, label, subtitle, Icon }) => {
+          {NAV_ITEMS.map(({ id, labelKey, subKey, Icon }) => {
             const active = activeTab === id;
+            const label = t(prefs.language, labelKey);
+            const subtitle = t(prefs.language, subKey);
             return (
               <button
                 key={id}
-                onClick={() => setActiveTab(id)}
+                onClick={() => navigate(id)}
                 title={collapsed ? `${label} — ${subtitle}` : undefined}
                 className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left cursor-pointer transition-colors"
                 style={{
@@ -359,7 +385,7 @@ export default function App() {
               className="text-[11px] font-mono-num text-center"
               style={{ color: "var(--text-muted)" }}
             >
-              Probiq v2.3.0
+              Probiq v2.4.0
             </div>
           )}
         </div>
@@ -377,11 +403,11 @@ export default function App() {
         >
           <div className="flex items-center gap-3">
             <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-              {currentNav?.label} — {currentNav?.subtitle}
+              {currentNav ? `${t(prefs.language, currentNav.labelKey)} — ${t(prefs.language, currentNav.subKey)}` : "Probiq"}
             </span>
             <span style={{ color: "var(--border)" }}>|</span>
             <span className="font-mono-num" style={{ color: isTauriRuntime() ? "var(--green)" : "var(--yellow)" }}>
-              {isTauriRuntime() ? "Rust Native IPC" : "Browser Preview"}
+              {isTauriRuntime() ? "Desktop Native IPC" : "Desktop UI Preview"}
             </span>
           </div>
 
@@ -412,11 +438,11 @@ export default function App() {
         </header>
 
         <main className="flex-1 overflow-y-auto">
-          {activeTab === "home" && (
-            <HomeHub refreshIntervalMs={refreshIntervalMs} onNavigate={navigate} />
+          {activeTab === "dashboard" && (
+            <HomeHub prefs={prefs} onNavigate={navigate} />
           )}
 
-          {activeTab === "check" && (
+          {activeTab === "diagnose" && (
             <div>
               <div
                 className="px-6 py-2.5 border-b flex flex-wrap items-center gap-2"
@@ -425,13 +451,13 @@ export default function App() {
                   borderColor: "var(--border)",
                 }}
               >
-                {CHECK_SUB_TABS.map(({ id, label, Icon }) => {
-                  const active = checkSubTab === id;
+                {DIAGNOSE_SUB_TABS.map(({ id, label, Icon }) => {
+                  const active = diagnoseSubTab === id;
                   return (
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setCheckSubTab(id)}
+                      onClick={() => setDiagnoseSubTab(id)}
                       className={active ? "btn-primary py-1.5 px-3 text-xs" : "btn-secondary py-1.5 px-3 text-xs"}
                     >
                       <Icon size={13} />
@@ -441,29 +467,46 @@ export default function App() {
                 })}
               </div>
 
-              {checkSubTab === "lab" && <LaptopTestLab onToast={showToast} />}
-              {checkSubTab === "benchmarks" && <Benchmarks onToast={showToast} />}
-              {checkSubTab === "diagnostics" && <Diagnostics />}
-              {checkSubTab === "utilities" && <Utilities onToast={showToast} />}
-              {checkSubTab === "network" && <NetworkSuite onToast={showToast} />}
-              {checkSubTab === "ai" && <AiAssistant onToast={showToast} />}
+              {diagnoseSubTab === "lab" && (
+                <LaptopTestLab
+                  onToast={showToast}
+                  initialSymptom={diagnoseSymptom}
+                  prefs={prefs}
+                />
+              )}
+              {diagnoseSubTab === "benchmarks" && <Benchmarks onToast={showToast} />}
+              {diagnoseSubTab === "utilities" && <Utilities onToast={showToast} />}
+              {diagnoseSubTab === "network" && <NetworkSuite onToast={showToast} />}
+              {diagnoseSubTab === "ai" && <AiAssistant onToast={showToast} />}
             </div>
           )}
 
-          {activeTab === "buyer" && <BuyerHub onToast={showToast} />}
+          {activeTab === "monitor" && (
+            <MonitorHub
+              refreshIntervalMs={refreshIntervalMs}
+              prefs={prefs}
+              onOpenDiagnose={() => navigate("diagnose", { sub: "lab" })}
+            />
+          )}
 
-          {activeTab === "compare" && <CompareHub onToast={showToast} />}
+          {activeTab === "problems" && (
+            <ProblemsHub prefs={prefs} onToast={showToast} />
+          )}
 
-          {activeTab === "shop" && (
-            <ShopHub
+          {activeTab === "reports" && (
+            <ReportsHub prefs={prefs} onToast={showToast} />
+          )}
+
+          {activeTab === "settings" && (
+            <Settings
               theme={theme}
               onThemeChange={setTheme}
               accentColor={accentColor}
               onAccentChange={setAccentColor}
               refreshIntervalMs={refreshIntervalMs}
               onRefreshIntervalChange={setRefreshIntervalMs}
-              onOpenShopMode={() => navigate("check", "lab")}
-              onToast={showToast}
+              prefs={prefs}
+              onPrefsChange={setPrefs}
             />
           )}
         </main>

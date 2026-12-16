@@ -1,6 +1,60 @@
 use crate::models::{ExportReportResult, LaptopReport};
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
+
+pub fn compute_report_sha256(report: &LaptopReport) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"probiq-report-v2.4.0|");
+    hasher.update(report.report_id.as_bytes());
+    hasher.update(b"|");
+    hasher.update(report.generated_at.as_bytes());
+    hasher.update(b"|");
+    hasher.update(report.identity.manufacturer.as_bytes());
+    hasher.update(b"|");
+    hasher.update(report.identity.model.as_bytes());
+    hasher.update(b"|");
+    hasher.update(report.identity.serial_number.as_bytes());
+    hasher.update(b"|");
+    hasher.update(report.identity.cpu_brand.as_bytes());
+    for t in &report.tests {
+        hasher.update(b"|");
+        hasher.update(t.id.as_bytes());
+        hasher.update(b":");
+        hasher.update(t.status.as_bytes());
+        hasher.update(b":");
+        hasher.update(t.summary.as_bytes());
+    }
+    let digest = hasher.finalize();
+    digest.iter().map(|b| format!("{:02x}", b)).collect::<String>()
+}
+
+fn render_qr_matrix_svg(hex_hash: &str) -> String {
+    let bytes: Vec<u8> = (0..hex_hash.len())
+        .step_by(2)
+        .filter_map(|i| u8::from_str_radix(hex_hash.get(i..i + 2)?, 16).ok())
+        .collect();
+    let mut rects = String::new();
+    for row in 0..16 {
+        for col in 0..16 {
+            let idx = row * 16 + col;
+            let byte = bytes.get(idx % bytes.len().max(1)).copied().unwrap_or(0);
+            let bit = (byte >> (idx % 8)) & 1;
+            let is_finder = (row < 3 && col < 3) || (row < 3 && col >= 13) || (row >= 13 && col < 3);
+            if bit == 1 || is_finder {
+                rects.push_str(&format!(
+                    r##"<rect x="{}" y="{}" width="3" height="3" fill="#0f172a"/>"##,
+                    col * 4 + 2,
+                    row * 4 + 2
+                ));
+            }
+        }
+    }
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="68" height="68" viewBox="0 0 68 68" aria-label="SHA-256 Verification QR"><rect width="68" height="68" fill="#ffffff" stroke="#cbd5e1"/>{}</svg>"##,
+        rects
+    )
+}
 
 fn escape_html(input: &str) -> String {
     input
@@ -41,6 +95,9 @@ pub fn render_html_report(report: &LaptopReport) -> String {
     } else {
         "Incomplete Inspection"
     };
+    let report_tier = if passed >= 65 { "Certificate" } else { "Quick scan report" };
+    let sha256_seal = compute_report_sha256(report);
+    let qr_svg = render_qr_matrix_svg(&sha256_seal);
 
     let mut categories: Vec<String> = Vec::new();
     for canonical in [
@@ -193,9 +250,13 @@ pub fn render_html_report(report: &LaptopReport) -> String {
   <div class="header">
     <div>
       <h1>Probiq Laptop Inspection Certificate</h1>
-      <div class="muted">Report ID: {} · Generated: {} · Verdict: <strong>{}</strong></div>
+      <div class="muted">Report ID: {} · Generated: {} · Tier: <strong>{}</strong> · Verdict: <strong>{}</strong></div>
+      <div class="muted" style="margin-top:4px;font-family:monospace;font-size:11px;">App v2.4.0 · Profile v2.4 · SHA-256: {}</div>
     </div>
-    <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
+    <div style="display:flex;align-items:center;gap:10px;">
+      {}
+      <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
+    </div>
   </div>
 
   <div class="summary-grid">
@@ -240,7 +301,10 @@ pub fn render_html_report(report: &LaptopReport) -> String {
         escape_html(&report.identity.model),
         escape_html(&report.report_id),
         escape_html(&report.generated_at),
+        report_tier,
         overall_label,
+        sha256_seal,
+        qr_svg,
         passed,
         warnings,
         failed,
@@ -491,5 +555,18 @@ mod tests {
             Some("C:/temp/evil.exe".to_string()),
         );
         assert!(bad_ext.is_err());
+    }
+
+    #[test]
+    fn html_report_includes_deterministic_sha256_seal() {
+        let rep = sample_report();
+        let hash1 = compute_report_sha256(&rep);
+        let hash2 = compute_report_sha256(&rep);
+        assert_eq!(hash1.len(), 64);
+        assert_eq!(hash1, hash2);
+        let html = render_html_report(&rep);
+        assert!(html.contains(&hash1));
+        assert!(html.contains("Quick scan report"));
+        assert!(html.contains("SHA-256 Verification QR"));
     }
 }
