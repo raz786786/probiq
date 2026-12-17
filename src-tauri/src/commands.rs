@@ -1,7 +1,9 @@
 use crate::ai;
-use crate::benchmarks::{self, StressState};
+use crate::benchmarks::{self, StressState, SustainedStressResult};
+use crate::capacity_verify::{self, CapacityVerifyResult};
 use crate::diagnostics;
 use crate::hardware_tests;
+use crate::lock_audit::{self, LockAuditSummary, SerialTripleMatchResult};
 use crate::models::{
     AiConfig, AiMessage, AiReply, AutoHardwareTestResult, BatteryHealth, BenchmarkResult,
     ConnectivityProbeResult, CoreTempSpread, DiagnosticsReport, ExportReportResult, LaptopReport,
@@ -11,6 +13,8 @@ use crate::models::{
 use crate::network;
 use crate::platform;
 use crate::report;
+use crate::report_seal::{self, ReportVerificationResult, SignedReportSeal};
+use crate::scan_history::{self, LegacyHistoryEntry, ScanDeltaSummary, ScanHistoryEntry};
 use crate::utilities;
 use tauri::State;
 
@@ -84,6 +88,115 @@ pub async fn export_laptop_report(
 #[tauri::command]
 pub fn render_laptop_report_html(report: LaptopReport) -> String {
     report::render_html_report(&report)
+}
+
+#[tauri::command]
+pub async fn seal_laptop_report(report: LaptopReport) -> Result<SignedReportSeal, String> {
+    tokio::task::spawn_blocking(move || report_seal::seal_report(&report))
+        .await
+        .map_err(|e| format!("Report seal failed: {}", e))
+}
+
+#[tauri::command]
+pub async fn verify_laptop_report_json(json_input: String) -> Result<ReportVerificationResult, String> {
+    tokio::task::spawn_blocking(move || report_seal::verify_report_json(&json_input))
+        .await
+        .map_err(|e| format!("Report verify failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn run_lock_audit_cmd(
+    cpu_brand: String,
+    bios_release_date: String,
+    tpm_ready: bool,
+    secure_boot: bool,
+) -> Result<LockAuditSummary, String> {
+    tokio::task::spawn_blocking(move || {
+        lock_audit::run_lock_audit(&cpu_brand, &bios_release_date, tpm_ready, secure_boot)
+    })
+    .await
+    .map_err(|e| format!("Lock audit failed: {}", e))
+}
+
+#[tauri::command]
+pub fn evaluate_serial_triple_match_cmd(
+    chassis_sticker: String,
+    bios_serial: String,
+    oem_portal_serial: String,
+    oem_ship_date: String,
+    seller_claimed_age: String,
+) -> SerialTripleMatchResult {
+    lock_audit::evaluate_serial_triple_match(
+        &chassis_sticker,
+        &bios_serial,
+        &oem_portal_serial,
+        &oem_ship_date,
+        &seller_claimed_age,
+    )
+}
+
+#[tauri::command]
+pub fn is_system_drive_cmd(mount_point: String) -> bool {
+    capacity_verify::is_system_drive(&mount_point)
+}
+
+#[tauri::command]
+pub async fn run_capacity_verify_cmd(
+    drive_path: String,
+    write_mb: u64,
+    labelled_gb: u64,
+    sampled_only: bool,
+) -> Result<CapacityVerifyResult, String> {
+    tokio::task::spawn_blocking(move || {
+        let target = std::path::PathBuf::from(drive_path.trim());
+        capacity_verify::run_capacity_engine(
+            &target,
+            write_mb.saturating_mul(1024 * 1024),
+            labelled_gb.saturating_mul(1000 * 1000 * 1000),
+            sampled_only,
+        )
+    })
+    .await
+    .map_err(|e| format!("Capacity verify failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn save_scan_history_cmd(entry: ScanHistoryEntry) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || scan_history::save_scan_entry(entry))
+        .await
+        .map_err(|e| format!("Save scan history failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn list_scan_history_cmd(fingerprint: String) -> Result<Vec<ScanHistoryEntry>, String> {
+    tokio::task::spawn_blocking(move || scan_history::list_scan_entries(fingerprint))
+        .await
+        .map_err(|e| format!("List scan history failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn migrate_legacy_history_cmd(
+    fingerprint: String,
+    legacy: Vec<LegacyHistoryEntry>,
+) -> Result<usize, String> {
+    tokio::task::spawn_blocking(move || scan_history::migrate_legacy_history(fingerprint, legacy))
+        .await
+        .map_err(|e| format!("Legacy migration failed: {}", e))?
+}
+
+#[tauri::command]
+pub fn compare_scans_cmd(
+    latest: ScanHistoryEntry,
+    previous: ScanHistoryEntry,
+) -> ScanDeltaSummary {
+    scan_history::compare_scans(&latest, &previous)
+}
+
+#[tauri::command]
+pub async fn run_sustained_stress_cmd(profile: String) -> Result<SustainedStressResult, String> {
+    tokio::task::spawn_blocking(move || benchmarks::run_sustained_stress_profile(&profile, None))
+        .await
+        .map_err(|e| format!("Sustained stress failed: {}", e))
 }
 
 // ── Phase 2: Benchmarks & Stress ──────────────────────────────────────────────

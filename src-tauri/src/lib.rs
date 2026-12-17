@@ -1,12 +1,16 @@
 mod ai;
 mod benchmarks;
+mod capacity_verify;
 mod commands;
 mod diagnostics;
 mod hardware_tests;
+mod lock_audit;
 mod models;
 mod network;
 mod platform;
 mod report;
+mod report_seal;
+mod scan_history;
 mod utilities;
 
 use benchmarks::StressState;
@@ -28,6 +32,17 @@ pub fn run() {
             commands::collect_system_identity,
             commands::export_laptop_report,
             commands::render_laptop_report_html,
+            commands::seal_laptop_report,
+            commands::verify_laptop_report_json,
+            commands::run_lock_audit_cmd,
+            commands::evaluate_serial_triple_match_cmd,
+            commands::run_capacity_verify_cmd,
+            commands::is_system_drive_cmd,
+            commands::save_scan_history_cmd,
+            commands::list_scan_history_cmd,
+            commands::migrate_legacy_history_cmd,
+            commands::compare_scans_cmd,
+            commands::run_sustained_stress_cmd,
             commands::get_reference_scores,
             commands::run_cpu_benchmark,
             commands::run_ram_benchmark,

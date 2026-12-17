@@ -36,12 +36,13 @@ import {
   runRamBenchmark,
   runSsdSlcCliffTest,
   runStorageBenchmark,
+  runSustainedStressProfile,
   saveBenchmarkRun,
   startCpuStress,
   stopCpuStress,
 } from "../services/backend";
 import { MODEL_BASELINES, matchModelBaseline } from "../data/modelBaselines";
-import type { BenchmarkResult, CoreTempSpread, SystemIdentity } from "../types/hardware";
+import type { BenchmarkResult, CoreTempSpread, SustainedStressResult, SystemIdentity } from "../types/hardware";
 
 interface BenchmarksProps {
   onToast: (msg: string) => void;
@@ -125,6 +126,9 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
   const [watchdogTripped, setWatchdogTripped] = useState(false);
   const [sysIdentity, setSysIdentity] = useState<SystemIdentity | null>(null);
   const [selectedBaselineId, setSelectedBaselineId] = useState<string>("");
+  const [sustainedProfile, setSustainedProfile] = useState<"sustained_20m" | "quick_10m" | "overnight">("sustained_20m");
+  const [sustainedRunning, setSustainedRunning] = useState(false);
+  const [sustainedResult, setSustainedResult] = useState<SustainedStressResult | null>(null);
 
   const refreshHistory = async () => {
     try {
@@ -885,14 +889,94 @@ export default function Benchmarks({ onToast }: BenchmarksProps) {
                     <strong style={{ color: diagColor }}>{diag}</strong>
                   </span>
                   <span className="font-mono-num" style={{ color: "var(--text-secondary)" }}>
-                    Min: {coreSpread.min_c?.toFixed(1) ?? "N/A"}°C · Max: {coreSpread.max_c?.toFixed(1) ?? "N/A"}°C · Core Delta:{" "}
-                    <strong>{coreSpread.delta_c?.toFixed(1) ?? "N/A"}°C</strong> ({coreSpread.sensor_count} sensors)
+                    Min: {coreSpread.min_c?.toFixed(0) ?? "N/A"}°C · Max: {coreSpread.max_c?.toFixed(0) ?? "N/A"}°C · Core Delta:{" "}
+                    <strong>{coreSpread.delta_c?.toFixed(0) ?? "N/A"}°C</strong> (±~2 °C, firmware-reported · {coreSpread.sensor_count} sensors)
                   </span>
                 </div>
                 <p style={{ color: "var(--text-secondary)" }}>{diagMsg}</p>
               </div>
             );
           })()}
+
+          {/* Sustained 20-min Stress with Error Counts & 20-Loop Stability % */}
+          <div
+            className="p-4 rounded-xl space-y-3 text-xs"
+            style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-sm">
+                  Sustained Error-Counting Stress &amp; 20-Loop Stability (≥97% Pass)
+                </h3>
+                <p style={{ color: "var(--text-secondary)" }}>
+                  Tests per-core CPU arithmetic/cache errors, full-chip memory controller fill, combined PSU load, and 20-loop FPS stability (fpsLow / fpsHigh × 100).
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: "sustained_20m" as const, label: "Sustained (20 min)" },
+                  { id: "quick_10m" as const, label: "Quick (10 min)" },
+                  { id: "overnight" as const, label: "Overnight" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={sustainedRunning}
+                    onClick={() => setSustainedProfile(opt.id)}
+                    className={sustainedProfile === opt.id ? "btn-primary py-1 px-2.5 text-xs" : "btn-secondary py-1 px-2.5 text-xs"}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={sustainedRunning}
+                  className="btn-primary py-1 px-3 text-xs"
+                  onClick={async () => {
+                    setSustainedRunning(true);
+                    try {
+                      const res = await runSustainedStressProfile(sustainedProfile);
+                      setSustainedResult(res);
+                      onToast(res.summary);
+                    } finally {
+                      setSustainedRunning(false);
+                    }
+                  }}
+                >
+                  <Play size={12} /> {sustainedRunning ? "Running Stress..." : "Run Sustained Profile"}
+                </button>
+              </div>
+            </div>
+
+            {sustainedResult && (
+              <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono-num">
+                  <strong style={{ color: sustainedResult.stability_passed && sustainedResult.total_errors === 0 ? "var(--green)" : "var(--red)" }}>
+                    {sustainedResult.summary}
+                  </strong>
+                  <span>
+                    Errors: {sustainedResult.total_errors} · Stability: {sustainedResult.stability_percent.toFixed(1)}% ({sustainedResult.loops_completed}/20 loops)
+                  </span>
+                </div>
+                <div style={{ color: "var(--text-muted)" }}>{sustainedResult.vram_note}</div>
+                {sustainedResult.apple_silicon_note && (
+                  <div style={{ color: "var(--yellow)" }}>{sustainedResult.apple_silicon_note}</div>
+                )}
+                {sustainedResult.loop_fps.length > 0 && (
+                  <div style={{ width: "100%", height: 140 }}>
+                    <ResponsiveContainer>
+                      <BarChart data={sustainedResult.loop_fps.map((fps, idx) => ({ loop: `L${idx + 1}`, fps: Number(fps.toFixed(1)) }))}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                        <XAxis dataKey="loop" stroke="var(--text-muted)" fontSize={10} />
+                        <YAxis stroke="var(--text-muted)" fontSize={10} />
+                        <Bar dataKey="fps" fill="var(--accent)" isAnimationActive={false} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

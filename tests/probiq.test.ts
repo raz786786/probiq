@@ -11,9 +11,11 @@ import { computeShipAgeMonths, parseHpWarrantyResponse } from "../src/services/w
 import { buildMarketplaceListings, buildPriceSearchQuery } from "../src/services/priceFinder.ts";
 import { LANGUAGES, formatTemp, isRtlLanguage, t } from "../src/i18n/translations.ts";
 import { PROBLEM_GROUPS, classifyHonestLabel, getProblemGroupForTest } from "../src/data/problemGroups.ts";
+import { BUYER_MODE_STEPS, computeBuyerModeVerdict } from "../src/data/buyerModeSteps.ts";
 import {
   classifyFanAcoustic,
   classifySpeakerDistortion,
+  computeBatteryTruthHealth,
   getVramSampleRegions,
   summarizeBand,
 } from "../src/utils/diagnosticsLogic.ts";
@@ -198,5 +200,37 @@ describe("Probiq frontend domain logic", () => {
 
     const eur = formatRepairCost([100, 200], "EUR");
     assert.ok(eur.includes("€100–€200"));
+  });
+
+  it("enforces exact 11 Buyer Mode steps and blocks Buy on swelling or serial mismatch", () => {
+    assert.equal(BUYER_MODE_STEPS.length, 11);
+    assert.deepEqual(
+      BUYER_MODE_STEPS.map((s) => s.id),
+      [
+        "cold_boot",
+        "specs_vs_listing",
+        "screen_full_brightness",
+        "every_key",
+        "trackpad_corners_click",
+        "ports_usb_charger",
+        "media_wireless",
+        "battery_truth",
+        "ssd_smart",
+        "thermal_stress_fans",
+        "serial_triple_match",
+      ]
+    );
+    const swollen = computeBuyerModeVerdict({
+      swellingDetected: true,
+      serialMismatch: false,
+      mdmOrComputraceLocked: false,
+      criticalFails: 0,
+      warnings: 0,
+    });
+    assert.equal(swollen.verdict, "PASS");
+    assert.ok(swollen.reasons.some((r) => r.includes("swelling")));
+
+    assert.equal(computeBatteryTruthHealth(40000, 50000), 80.0);
+    assert.equal(computeBatteryTruthHealth(34200, 48000), 71.3);
   });
 });

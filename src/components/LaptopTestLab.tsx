@@ -98,6 +98,8 @@ interface AutoRowState {
   metrics: string[];
   notes: string;
   duration_ms?: number;
+  confidence?: string;
+  confidence_note?: string;
   checked_at: string | null;
 }
 
@@ -597,6 +599,8 @@ export default function LaptopTestLab({ onToast, initialSymptom = null, prefs }:
         details: enriched.details,
         metrics: enriched.metrics,
         duration_ms: enriched.duration_ms,
+        confidence: enriched.confidence,
+        confidence_note: enriched.confidence_note,
         checked_at: new Date().toISOString(),
       });
       return enriched.status;
@@ -1477,13 +1481,14 @@ export default function LaptopTestLab({ onToast, initialSymptom = null, prefs }:
                               <StatusBadge status={t.status} />
                               <div
                                 className="text-[10px] font-mono-num px-1.5 py-0.5 rounded inline-block"
+                                title={t.confidence_note || ""}
                                 style={{
                                   background: "var(--bg-secondary)",
                                   border: "1px solid var(--border)",
                                   color: "var(--text-muted)",
                                 }}
                               >
-                                {classifyHonestLabel(t.id, "auto", t.status)}
+                                {t.confidence ? t.confidence.replace("_", " ") : classifyHonestLabel(t.id, "auto", t.status)}
                               </div>
                             </td>
                             <td className="py-3 px-3 align-top space-y-1">

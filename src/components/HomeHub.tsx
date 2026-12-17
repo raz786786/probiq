@@ -25,6 +25,9 @@ export type MainMenuId =
 
 export type DiagnoseSubTabId =
   | "lab"
+  | "battery"
+  | "locks"
+  | "capacity"
   | "benchmarks"
   | "utilities"
   | "network"

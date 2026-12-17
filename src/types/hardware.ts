@@ -157,6 +157,8 @@ export interface SystemIdentity {
   summary: string;
 }
 
+export type ConfidenceLevel = "verified" | "consistent" | "not_checked" | "cannot_verify";
+
 export interface LaptopTestItem {
   id: string;
   name: string;
@@ -167,6 +169,8 @@ export interface LaptopTestItem {
   details: string;
   notes: string;
   plain_explanation?: string;
+  confidence?: ConfidenceLevel;
+  confidence_note?: string;
   checked_at: string | null;
 }
 
@@ -174,8 +178,119 @@ export interface LaptopReport {
   report_id: string;
   generated_at: string;
   inspector_note: string;
+  app_version?: string;
+  profile_version?: string;
+  profile_name?: string;
+  duration_ms?: number;
+  conditions?: string;
+  run_by_user?: string;
+  skipped_summary?: string[];
+  full_profile_certified?: boolean;
   identity: SystemIdentity;
   tests: LaptopTestItem[];
+}
+
+export interface SignedReportSeal {
+  report_id: string;
+  generated_at: string;
+  app_version: string;
+  profile_version: string;
+  tier: string;
+  sha256_hex: string;
+  signature_hex: string;
+  public_key_hex: string;
+  qr_svg: string;
+  qr_payload: string;
+  signer_label: string;
+  canonical_json: string;
+}
+
+export interface ReportVerificationResult {
+  matched: boolean;
+  message: string;
+  expected_sha256: string;
+  recomputed_sha256: string;
+  signature_valid: boolean;
+  signer_label: string;
+  generated_at: string;
+}
+
+export interface LockAuditCheckRow {
+  id: string;
+  label: string;
+  status: string;
+  confidence: ConfidenceLevel;
+  value: string;
+  note: string;
+}
+
+export interface LockAuditSummary {
+  mdm_status: string;
+  computrace_status: string;
+  win11_eligible: boolean;
+  win11_note: string;
+  bios_release_date: string;
+  battery_cycle_count: number | null;
+  age_flag: string;
+  checks: LockAuditCheckRow[];
+}
+
+export interface CapacityVerifyResult {
+  drive_path: string;
+  labelled_bytes: number;
+  tested_bytes: number;
+  verified_bytes: number;
+  percent_verified: number;
+  sampled_only: boolean;
+  counterfeit_flag: boolean;
+  confidence: ConfidenceLevel;
+  verdict_line: string;
+  duration_ms: number;
+}
+
+export interface ScanHistoryEntry {
+  id: string;
+  fingerprint: string;
+  timestamp: string;
+  app_version: string;
+  profile_version: string;
+  profile_name: string;
+  duration_ms: number;
+  conditions: string;
+  passed: number;
+  warning: number;
+  fail: number;
+  battery_health_pct: number | null;
+  max_temp_c: number | null;
+  boot_time_sec: number | null;
+}
+
+export interface ScanDeltaSummary {
+  latest_id: string;
+  previous_id: string;
+  same_profile: boolean;
+  profile_note: string;
+  passed_delta: number;
+  warning_delta: number;
+  fail_delta: number;
+  battery_health_delta: number | null;
+  temp_delta_c: number | null;
+}
+
+export interface SustainedStressResult {
+  profile: string;
+  duration_ms: number;
+  loops_completed: number;
+  stability_percent: number;
+  stability_passed: boolean;
+  loop_fps: number[];
+  total_errors: number;
+  failing_component: string | null;
+  per_core_errors: { core: number; errors: number }[];
+  vram_note: string;
+  apple_silicon_note: string | null;
+  psu_suspect: boolean;
+  summary: string;
 }
 
 export interface ExportReportResult {
@@ -306,4 +421,6 @@ export interface AutoHardwareTestResult {
   details: string;
   metrics: string[];
   duration_ms: number;
+  confidence?: ConfidenceLevel;
+  confidence_note?: string;
 }

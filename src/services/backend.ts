@@ -7,16 +7,23 @@ import type {
   AutoHardwareTestResult,
   BatteryHealth,
   BenchmarkResult,
+  CapacityVerifyResult,
   ConnectivityProbeResult,
   CoreTempSpread,
   DiagnosticsReport,
   ExportReportResult,
   LaptopReport,
   LiveTelemetry,
+  LockAuditSummary,
   PingResult,
   PortScanEntry,
+  ReportVerificationResult,
+  ScanDeltaSummary,
+  ScanHistoryEntry,
+  SignedReportSeal,
   SpeedTestResult,
   StorageProbeResult,
+  SustainedStressResult,
   SystemIdentity,
   SystemOverview,
   ThermalBurstResult,
@@ -635,4 +642,129 @@ export async function launchBuiltinDiag(tool: "msinfo32" | "mdsched"): Promise<s
     return `Preview mode: run \`${tool}\` directly on Windows.`;
   }
   return invoke<string>("launch_builtin_diag", { tool });
+}
+
+export async function sealLaptopReport(report: LaptopReport): Promise<SignedReportSeal | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<SignedReportSeal>("seal_laptop_report", { report });
+}
+
+export async function verifyLaptopReportJson(
+  jsonInput: string
+): Promise<ReportVerificationResult> {
+  if (!isTauriRuntime()) {
+    const parsed = JSON.parse(jsonInput) as { report?: LaptopReport; seal?: SignedReportSeal };
+    if (!parsed.report || !parsed.seal) {
+      throw new Error("Invalid signed report JSON: missing report or seal object.");
+    }
+    return {
+      matched: false,
+      message: "Run verification inside the desktop app for Ed25519 + canonical SHA-256 verification.",
+      expected_sha256: parsed.seal.sha256_hex ?? "",
+      recomputed_sha256: "",
+      signature_valid: false,
+      signer_label: parsed.seal.signer_label ?? "",
+      generated_at: parsed.seal.generated_at ?? "",
+    };
+  }
+  return invoke<ReportVerificationResult>("verify_laptop_report_json", { jsonInput });
+}
+
+export async function runLockAudit(
+  cpuBrand: string,
+  biosReleaseDate: string,
+  tpmReady: boolean,
+  secureBoot: boolean
+): Promise<LockAuditSummary> {
+  if (!isTauriRuntime()) {
+    return {
+      mdm_status: "Not checked — run inside desktop app for dsregcmd /status",
+      computrace_status: "Not checked — could not read in browser preview",
+      win11_eligible: tpmReady && secureBoot,
+      win11_note: "Run inside desktop app (Win10 support ended 14 Oct 2025)",
+      bios_release_date: biosReleaseDate || "Unknown",
+      battery_cycle_count: null,
+      age_flag: "Not checked in preview",
+      checks: [],
+    };
+  }
+  return invoke<LockAuditSummary>("run_lock_audit_cmd", {
+    cpuBrand,
+    biosReleaseDate,
+    tpmReady,
+    secureBoot,
+  });
+}
+
+export async function isSystemDrive(mountPoint: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    const t = mountPoint.trim().toUpperCase();
+    return t === "/" || t.startsWith("C:");
+  }
+  return invoke<boolean>("is_system_drive_cmd", { mountPoint });
+}
+
+export async function runCapacityVerify(
+  drivePath: string,
+  writeMb: number,
+  labelledGb: number,
+  sampledOnly: boolean
+): Promise<CapacityVerifyResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Capacity write+read verification requires the native desktop app.");
+  }
+  return invoke<CapacityVerifyResult>("run_capacity_verify_cmd", {
+    drivePath,
+    writeMb,
+    labelledGb,
+    sampledOnly,
+  });
+}
+
+export async function saveScanHistoryEntry(entry: ScanHistoryEntry): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke("save_scan_history_cmd", { entry });
+}
+
+export async function listScanHistory(fingerprint: string): Promise<ScanHistoryEntry[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<ScanHistoryEntry[]>("list_scan_history_cmd", { fingerprint });
+}
+
+export async function migrateLegacyHistory(
+  fingerprint: string,
+  legacy: { timestamp: string; passed: number; warning: number; fail: number; dedMin?: number; dedMax?: number }[]
+): Promise<number> {
+  if (!isTauriRuntime()) return 0;
+  return invoke<number>("migrate_legacy_history_cmd", { fingerprint, legacy });
+}
+
+export async function compareScans(
+  latest: ScanHistoryEntry,
+  previous: ScanHistoryEntry
+): Promise<ScanDeltaSummary> {
+  return invoke<ScanDeltaSummary>("compare_scans_cmd", { latest, previous });
+}
+
+export async function runSustainedStressProfile(profile: string): Promise<SustainedStressResult> {
+  if (!isTauriRuntime()) {
+    const fps = Array.from({ length: 20 }, (_, i) => 60 - (i % 2) * 0.4);
+    return {
+      profile,
+      duration_ms: 850,
+      loops_completed: 20,
+      stability_percent: 99.3,
+      stability_passed: true,
+      loop_fps: fps,
+      total_errors: 0,
+      failing_component: null,
+      per_core_errors: [{ core: 0, errors: 0 }],
+      vram_note:
+        "VRAM transfer errors are NOT detectable in software (GPU retransmits silently); full-chip fill stress tests memory controller load only.",
+      apple_silicon_note: null,
+      psu_suspect: false,
+      summary: "Preview sustained stress simulation — run inside desktop app for real CPU/GPU loops.",
+    };
+  }
+  return invoke<SustainedStressResult>("run_sustained_stress_cmd", { profile });
 }

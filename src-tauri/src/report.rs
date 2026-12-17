@@ -1,60 +1,7 @@
 use crate::models::{ExportReportResult, LaptopReport};
-use sha2::{Digest, Sha256};
+use crate::report_seal::{seal_report, SignedReportEnvelope};
 use std::fs;
 use std::path::PathBuf;
-
-pub fn compute_report_sha256(report: &LaptopReport) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(b"probiq-report-v2.4.0|");
-    hasher.update(report.report_id.as_bytes());
-    hasher.update(b"|");
-    hasher.update(report.generated_at.as_bytes());
-    hasher.update(b"|");
-    hasher.update(report.identity.manufacturer.as_bytes());
-    hasher.update(b"|");
-    hasher.update(report.identity.model.as_bytes());
-    hasher.update(b"|");
-    hasher.update(report.identity.serial_number.as_bytes());
-    hasher.update(b"|");
-    hasher.update(report.identity.cpu_brand.as_bytes());
-    for t in &report.tests {
-        hasher.update(b"|");
-        hasher.update(t.id.as_bytes());
-        hasher.update(b":");
-        hasher.update(t.status.as_bytes());
-        hasher.update(b":");
-        hasher.update(t.summary.as_bytes());
-    }
-    let digest = hasher.finalize();
-    digest.iter().map(|b| format!("{:02x}", b)).collect::<String>()
-}
-
-fn render_qr_matrix_svg(hex_hash: &str) -> String {
-    let bytes: Vec<u8> = (0..hex_hash.len())
-        .step_by(2)
-        .filter_map(|i| u8::from_str_radix(hex_hash.get(i..i + 2)?, 16).ok())
-        .collect();
-    let mut rects = String::new();
-    for row in 0..16 {
-        for col in 0..16 {
-            let idx = row * 16 + col;
-            let byte = bytes.get(idx % bytes.len().max(1)).copied().unwrap_or(0);
-            let bit = (byte >> (idx % 8)) & 1;
-            let is_finder = (row < 3 && col < 3) || (row < 3 && col >= 13) || (row >= 13 && col < 3);
-            if bit == 1 || is_finder {
-                rects.push_str(&format!(
-                    r##"<rect x="{}" y="{}" width="3" height="3" fill="#0f172a"/>"##,
-                    col * 4 + 2,
-                    row * 4 + 2
-                ));
-            }
-        }
-    }
-    format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="68" height="68" viewBox="0 0 68 68" aria-label="SHA-256 Verification QR"><rect width="68" height="68" fill="#ffffff" stroke="#cbd5e1"/>{}</svg>"##,
-        rects
-    )
-}
 
 fn escape_html(input: &str) -> String {
     input
@@ -95,9 +42,15 @@ pub fn render_html_report(report: &LaptopReport) -> String {
     } else {
         "Incomplete Inspection"
     };
-    let report_tier = if passed >= 65 { "Certificate" } else { "Quick scan report" };
-    let sha256_seal = compute_report_sha256(report);
-    let qr_svg = render_qr_matrix_svg(&sha256_seal);
+    let report_title = if report.full_profile_certified {
+        "Probiq Full-Profile Diagnostic Certificate"
+    } else {
+        "Probiq Laptop Diagnostic Report — Quick Scan"
+    };
+    let seal = seal_report(report);
+    let report_tier = seal.tier.as_str();
+    let sha256_seal = seal.sha256_hex.as_str();
+    let qr_svg = seal.qr_svg.as_str();
 
     let mut categories: Vec<String> = Vec::new();
     for canonical in [
@@ -171,15 +124,22 @@ pub fn render_html_report(report: &LaptopReport) -> String {
 
         for item in items {
             let (bg, fg, label) = badge_style(&item.status);
+            let conf_label = match item.confidence.as_str() {
+                "verified" => "Verified",
+                "consistent" => "Consistent",
+                "cannot_verify" => "Cannot verify in software",
+                _ => "Not checked",
+            };
             rows_html.push_str(&format!(
                 r#"<tr>
-                    <td><strong>{}</strong><div class="muted">{} · {}</div></td>
+                    <td><strong>{}</strong><div class="muted">{} · {} · <strong>{}</strong></div></td>
                     <td><span class="badge" style="background:{};color:{};">{}</span></td>
                     <td>{}<div class="muted">{}</div>{}{}</td>
                 </tr>"#,
                 escape_html(&item.name),
                 escape_html(&item.category),
                 escape_html(&item.kind),
+                conf_label,
                 bg,
                 fg,
                 label,
@@ -249,9 +209,11 @@ pub fn render_html_report(report: &LaptopReport) -> String {
 <div class="container">
   <div class="header">
     <div>
-      <h1>Probiq Laptop Inspection Certificate</h1>
+      <h1>{}</h1>
       <div class="muted">Report ID: {} · Generated: {} · Tier: <strong>{}</strong> · Verdict: <strong>{}</strong></div>
-      <div class="muted" style="margin-top:4px;font-family:monospace;font-size:11px;">App v2.4.0 · Profile v2.4 · SHA-256: {}</div>
+      <div class="muted" style="margin-top:4px;font-family:monospace;font-size:11px;">App v{} · Profile v{} · Conditions: {} · Duration: {} ms</div>
+      <div class="muted" style="margin-top:4px;font-family:monospace;font-size:11px;">Report hash (SHA-256): {}</div>
+      <div class="muted" style="margin-top:2px;font-size:11px;">Signed by this device — offline seal — verify hash locally ({})</div>
     </div>
     <div style="display:flex;align-items:center;gap:10px;">
       {}
@@ -299,11 +261,17 @@ pub fn render_html_report(report: &LaptopReport) -> String {
 </body>
 </html>"#,
         escape_html(&report.identity.model),
+        report_title,
         escape_html(&report.report_id),
         escape_html(&report.generated_at),
         report_tier,
         overall_label,
+        escape_html(&seal.app_version),
+        escape_html(&seal.profile_version),
+        escape_html(if report.conditions.is_empty() { "Standard session" } else { &report.conditions }),
+        report.duration_ms,
         sha256_seal,
+        escape_html(&seal.signer_label),
         qr_svg,
         passed,
         warnings,
@@ -379,10 +347,11 @@ pub fn export_report(
 ) -> Result<ExportReportResult, String> {
     let fmt = format.to_lowercase();
     let (ext, content) = match fmt.as_str() {
-        "json" => (
-            "json",
-            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?,
-        ),
+        "json" => {
+            let seal = seal_report(&report);
+            let envelope = SignedReportEnvelope { report: report.clone(), seal };
+            ("json", serde_json::to_string_pretty(&envelope).map_err(|e| e.to_string())?)
+        }
         "html" => ("html", render_html_report(&report)),
         "csv" => ("csv", render_csv_report(&report)),
         other => return Err(format!("Unsupported export format: {}", other)),
@@ -433,6 +402,14 @@ mod tests {
             report_id: "test-001".to_string(),
             generated_at: "2026-12-04T00:00:00Z".to_string(),
             inspector_note: "Checked <script>alert(1)</script> laptop".to_string(),
+            app_version: "2.5.0".to_string(),
+            profile_version: "v2.5".to_string(),
+            profile_name: "Quick scan".to_string(),
+            duration_ms: 1200,
+            conditions: "AC plugged".to_string(),
+            run_by_user: "tester".to_string(),
+            skipped_summary: vec![],
+            full_profile_certified: false,
             identity: SystemIdentity {
                 status: "pass".to_string(),
                 os_platform: "windows".to_string(),
@@ -464,6 +441,8 @@ mod tests {
                     details: "8% wear".to_string(),
                     notes: String::new(),
                     plain_explanation: String::new(),
+                    confidence: "verified".to_string(),
+                    confidence_note: "Measured".to_string(),
                     checked_at: Some("2026-12-04T00:00:00Z".to_string()),
                 },
                 LaptopTestItem {
@@ -476,6 +455,8 @@ mod tests {
                     details: "61/62 keys".to_string(),
                     notes: "Needs keycap check".to_string(),
                     plain_explanation: "A keyboard key is not registering presses. Test every key in the manual check tab.".to_string(),
+                    confidence: "cannot_verify".to_string(),
+                    confidence_note: "Human physical test".to_string(),
                     checked_at: Some("2026-12-04T00:00:00Z".to_string()),
                 },
             ],
@@ -496,13 +477,23 @@ mod tests {
     #[test]
     fn html_report_escapes_and_summarizes() {
         let html = render_html_report(&sample_report());
-        assert!(html.contains("Probiq Laptop Inspection Certificate"));
+        assert!(html.contains("Probiq Laptop Diagnostic Report"));
         assert!(html.contains("Hardware Component Fault Map"));
         assert!(html.contains("In Simple Terms:"));
         assert!(html.contains("ThinkPad X1"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!html.contains("<script>alert(1)</script>"));
         assert!(html.contains("Issues Detected"));
+    }
+
+    #[test]
+    fn quick_scan_report_never_contains_certified_wording() {
+        let rep = sample_report();
+        let html = render_html_report(&rep);
+        assert!(!html.to_lowercase().contains("certified"));
+        assert!(!html.to_lowercase().contains("certificate"));
+        assert!(html.contains("Report hash (SHA-256):"));
+        assert!(html.contains("offline seal"));
     }
 
     #[test]
@@ -518,8 +509,9 @@ mod tests {
         assert_eq!(res.format, "json");
         assert!(res.bytes_written > 100);
         let raw = fs::read_to_string(&temp_file).expect("read back exported json");
-        let parsed: LaptopReport = serde_json::from_str(&raw).expect("valid json");
-        assert_eq!(parsed.report_id, "test-001");
+        let parsed: SignedReportEnvelope = serde_json::from_str(&raw).expect("valid signed envelope json");
+        assert_eq!(parsed.report.report_id, "test-001");
+        assert_eq!(parsed.seal.sha256_hex.len(), 64);
         let _ = fs::remove_file(&temp_file);
     }
 
@@ -560,13 +552,13 @@ mod tests {
     #[test]
     fn html_report_includes_deterministic_sha256_seal() {
         let rep = sample_report();
-        let hash1 = compute_report_sha256(&rep);
-        let hash2 = compute_report_sha256(&rep);
-        assert_eq!(hash1.len(), 64);
-        assert_eq!(hash1, hash2);
+        let seal1 = seal_report(&rep);
+        let seal2 = seal_report(&rep);
+        assert_eq!(seal1.sha256_hex.len(), 64);
+        assert_eq!(seal1.sha256_hex, seal2.sha256_hex);
         let html = render_html_report(&rep);
-        assert!(html.contains(&hash1));
+        assert!(html.contains(&seal1.sha256_hex));
         assert!(html.contains("Quick scan report"));
-        assert!(html.contains("SHA-256 Verification QR"));
+        assert!(html.contains("<svg"));
     }
 }

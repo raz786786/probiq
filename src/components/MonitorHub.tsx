@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Bell, History } from "lucide-react";
+import { AlertTriangle, Bell } from "lucide-react";
 import { formatAppDate, formatTemp, type AppPreferences } from "../i18n/translations";
 import { getLiveTelemetry } from "../services/backend";
 import Dashboard from "./Dashboard";
+import ScanHistory from "./ScanHistory";
 
 interface MonitorHubProps {
   refreshIntervalMs: number;
@@ -240,40 +241,28 @@ export default function MonitorHub({
       {/* Live Sensor Charts */}
       <Dashboard refreshIntervalMs={refreshIntervalMs} onOpenLaptopLab={onOpenDiagnose} />
 
-      {/* Local Scan History & Trend + Alert Log */}
-      <div className="px-6 pb-6 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Local Encrypted Scan History & Trend + Alert Log */}
+      <div className="px-6 pb-6 max-w-7xl mx-auto space-y-4">
+        <ScanHistory prefs={prefs} onRetestSameProfile={() => onOpenDiagnose()} />
+
         <div className="card p-5 space-y-2.5">
-          <div className="flex items-center gap-2 font-bold text-sm">
-            <History size={16} color="var(--accent)" />
-            Scan History &amp; Trend ({history.length})
-          </div>
+          <div className="font-bold text-sm">Legacy Local Scan Runs ({history.length})</div>
           {history.length === 0 ? (
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              No historical scans stored yet. Run a full diagnosis to record baseline trends over time.
+              No legacy localStorage runs recorded.
             </p>
           ) : (
             <div className="space-y-1.5 text-xs font-mono-num">
-              {history.slice(0, 8).map((entry, idx) => {
-                const prev = history[idx + 1];
-                const deltaFail = prev ? entry.fail - prev.fail : 0;
-                return (
-                  <div
-                    key={entry.timestamp}
-                    className="p-2.5 rounded-lg flex items-center justify-between gap-2"
-                    style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
-                  >
-                    <span>{formatAppDate(entry.timestamp, prefs.dateFormat)}</span>
-                    <span>
-                      {entry.passed}P · {entry.warning}W · {entry.fail}F
-                      {prev && deltaFail !== 0
-                        ? deltaFail < 0
-                          ? ` (${deltaFail} fail — improved)`
-                          : ` (+${deltaFail} fail — worse)`
-                        : ""}
-                    </span>
-                  </div>
-                );
-              })}
+              {history.slice(0, 6).map((entry) => (
+                <div
+                  key={entry.timestamp}
+                  className="p-2.5 rounded-lg flex items-center justify-between gap-2"
+                  style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+                >
+                  <span>{formatAppDate(entry.timestamp, prefs.dateFormat)}</span>
+                  <span>{entry.passed}P · {entry.warning}W · {entry.fail}F</span>
+                </div>
+              ))}
             </div>
           )}
         </div>

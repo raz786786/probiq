@@ -2,17 +2,20 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  BatteryCharging,
   Bot,
   ChevronLeft,
   ChevronRight,
   Command,
   FileCheck2,
+  HardDrive,
   Home,
   Laptop,
   Moon,
   Network,
   Search,
   Settings as SettingsIcon,
+  ShieldAlert,
   Stethoscope,
   Sun,
   Wrench,
@@ -28,14 +31,17 @@ import {
   type TranslationKey,
 } from "./i18n/translations";
 import AiAssistant from "./components/AiAssistant";
+import BatteryTruthPanel from "./components/BatteryTruthPanel";
 import Benchmarks from "./components/Benchmarks";
 import HomeHub, { type DiagnoseSubTabId, type MainMenuId } from "./components/HomeHub";
 import LaptopTestLab from "./components/LaptopTestLab";
+import LockHistoryPanel from "./components/LockHistoryPanel";
 import MonitorHub from "./components/MonitorHub";
 import NetworkSuite from "./components/NetworkSuite";
 import ProblemsHub from "./components/ProblemsHub";
 import ReportsHub from "./components/ReportsHub";
 import Settings from "./components/Settings";
+import CapacityVerifyTest from "./components/tests/CapacityVerifyTest";
 import Utilities from "./components/Utilities";
 import { isTauriRuntime } from "./services/backend";
 
@@ -63,7 +69,10 @@ interface DiagnoseSubItem {
 
 const DIAGNOSE_SUB_TABS: DiagnoseSubItem[] = [
   { id: "lab", label: "71 Tests & 12 Guided (By Problem)", Icon: Laptop },
-  { id: "benchmarks", label: "Benchmarks & Thermal Stress", Icon: Zap },
+  { id: "battery", label: "Battery Truth", Icon: BatteryCharging },
+  { id: "locks", label: "Locks & History", Icon: ShieldAlert },
+  { id: "capacity", label: "SSD Capacity Verify", Icon: HardDrive },
+  { id: "benchmarks", label: "Benchmarks & Sustained Stress", Icon: Zap },
   { id: "utilities", label: "System (Drivers, Firmware & Win11)", Icon: Wrench },
   { id: "network", label: "Network Problems", Icon: Network },
   { id: "ai", label: "Diagnostic Advisor", Icon: Bot },
@@ -385,7 +394,7 @@ export default function App() {
               className="text-[11px] font-mono-num text-center"
               style={{ color: "var(--text-muted)" }}
             >
-              Probiq v2.4.0
+              Probiq v2.5.0
             </div>
           )}
         </div>
@@ -474,6 +483,9 @@ export default function App() {
                   prefs={prefs}
                 />
               )}
+              {diagnoseSubTab === "battery" && <BatteryTruthPanel />}
+              {diagnoseSubTab === "locks" && <LockHistoryPanel />}
+              {diagnoseSubTab === "capacity" && <CapacityVerifyTest onToast={showToast} />}
               {diagnoseSubTab === "benchmarks" && <Benchmarks onToast={showToast} />}
               {diagnoseSubTab === "utilities" && <Utilities onToast={showToast} />}
               {diagnoseSubTab === "network" && <NetworkSuite onToast={showToast} />}

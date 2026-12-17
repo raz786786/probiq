@@ -1,4 +1,60 @@
-use crate::models::AutoHardwareTestResult;
+#[derive(Debug, Clone)]
+struct RawHardwareTestResult {
+    id: String,
+    name: String,
+    category: String,
+    status: String,
+    summary: String,
+    details: String,
+    metrics: Vec<String>,
+    duration_ms: u64,
+}
+
+type AutoHardwareTestResult = RawHardwareTestResult;
+
+pub fn classify_confidence(test_id: &str, status: &str) -> (&'static str, &'static str) {
+    if matches!(
+        test_id,
+        "charger_emarker_audit" | "deep_ownership_lock" | "stolen_lock_audit"
+    ) {
+        return (
+            "cannot_verify",
+            "Cannot verify fully in software — physical/BIOS/OEM check required",
+        );
+    }
+    if matches!(status, "na" | "skipped" | "pending") {
+        return (
+            "not_checked",
+            "Not checked / Not Available — never treated as PASS",
+        );
+    }
+    if matches!(
+        test_id,
+        "tpm_attestation_audit" | "npu_ai_pc_audit" | "bios_firmware_audit"
+    ) {
+        return (
+            "consistent",
+            "Consistent (inferred from firmware/OS metadata)",
+        );
+    }
+    ("verified", "Measured by Probiq during this session")
+}
+
+fn finalize_result(raw: RawHardwareTestResult) -> crate::models::AutoHardwareTestResult {
+    let (confidence, confidence_note) = classify_confidence(&raw.id, &raw.status);
+    crate::models::AutoHardwareTestResult {
+        id: raw.id,
+        name: raw.name,
+        category: raw.category,
+        status: raw.status,
+        summary: raw.summary,
+        details: raw.details,
+        metrics: raw.metrics,
+        duration_ms: raw.duration_ms,
+        confidence: confidence.to_string(),
+        confidence_note: confidence_note.to_string(),
+    }
+}
 use crate::platform::{
     collect_battery_health, collect_system_overview, run_connectivity_probe,
     run_storage_quick_probe, run_thermal_burst_probe,
@@ -1308,7 +1364,12 @@ Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object {
             }
 
             if metrics.is_empty() {
-                metrics.push(format!("Health: {}", health));
+                let smart_label = if health.eq_ignore_ascii_case("Healthy") {
+                    "SMART: no warning signs detected".to_string()
+                } else {
+                    format!("Health: {}", health)
+                };
+                metrics.push(smart_label);
                 if wear >= 0 {
                     metrics.push(format!("Wear: {}%", wear));
                 }
@@ -1316,7 +1377,7 @@ Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object {
                     metrics.push(format!("Power-On: {}h", hours));
                 }
                 if temp >= 0 {
-                    metrics.push(format!("Temp: {}°C", temp));
+                    metrics.push(format!("Temp: {}°C (±~2 °C, firmware-reported)", temp));
                 }
                 if re > 0 || we > 0 {
                     metrics.push(format!("R/W Err: {}/{}", re, we));
@@ -4291,11 +4352,11 @@ pub fn evaluate_ssd_advertised_match(
 pub fn run_counterfeit_ssd_audit(
     advertised_bus: Option<String>,
     advertised_gb: Option<u64>,
-) -> Result<AutoHardwareTestResult, String> {
-    Ok(test_counterfeit_ssd_check_with_adv(
+) -> Result<crate::models::AutoHardwareTestResult, String> {
+    Ok(finalize_result(test_counterfeit_ssd_check_with_adv(
         advertised_bus.as_deref(),
         advertised_gb,
-    ))
+    )))
 }
 
 fn test_counterfeit_ssd_check() -> AutoHardwareTestResult {
@@ -4563,8 +4624,8 @@ fn test_deep_ownership_lock() -> AutoHardwareTestResult {
 }
 
 #[cfg_attr(target_os = "windows", allow(dead_code))]
-pub fn wifi_bt_deep_non_windows_result(duration_ms: u64) -> AutoHardwareTestResult {
-    AutoHardwareTestResult {
+pub fn wifi_bt_deep_non_windows_result(duration_ms: u64) -> crate::models::AutoHardwareTestResult {
+    finalize_result(AutoHardwareTestResult {
         id: "wifi_bt_deep_audit".into(),
         name: "Wi-Fi Signal & Band Audit".into(),
         category: "Network & Wireless".into(),
@@ -4573,12 +4634,12 @@ pub fn wifi_bt_deep_non_windows_result(duration_ms: u64) -> AutoHardwareTestResu
         details: "Not measured on this platform: no link rate, no signal %, no channel width, and no Bluetooth codec were probed.".into(),
         metrics: vec![],
         duration_ms,
-    }
+    })
 }
 
 #[cfg_attr(target_os = "windows", allow(dead_code))]
-pub fn upgradability_non_windows_result(duration_ms: u64) -> AutoHardwareTestResult {
-    AutoHardwareTestResult {
+pub fn upgradability_non_windows_result(duration_ms: u64) -> crate::models::AutoHardwareTestResult {
+    finalize_result(AutoHardwareTestResult {
         id: "upgradability_serviceability".into(),
         name: "Upgradability & Serviceability Slot Audit".into(),
         category: "Memory (RAM)".into(),
@@ -4587,7 +4648,7 @@ pub fn upgradability_non_windows_result(duration_ms: u64) -> AutoHardwareTestRes
         details: "Not measured on this platform: physical DIMM socket count, soldered vs SODIMM form factor, M.2 bay availability, and Wi-Fi M.2 replaceability were not probed.".into(),
         metrics: vec![],
         duration_ms,
-    }
+    })
 }
 
 fn test_wifi_bt_deep_audit() -> AutoHardwareTestResult {
@@ -5167,84 +5228,115 @@ fn test_tpm_attestation_audit() -> AutoHardwareTestResult {
     }
 }
 
-pub fn run_hardware_test(test_id: &str) -> Result<AutoHardwareTestResult, String> {
-    match test_id {
-        "cpu" => Ok(test_cpu()),
-        "ram" => Ok(test_ram()),
-        "storage" => Ok(test_storage()),
-        "gpu" => Ok(test_gpu()),
-        "battery" => Ok(test_battery()),
-        "thermal" => Ok(test_thermal()),
-        "wifi_net" => Ok(test_wifi_net()),
-        "bluetooth" => Ok(test_bluetooth()),
-        "audio_out" => Ok(test_audio_out()),
-        "microphone" => Ok(test_microphone()),
-        "webcam" => Ok(test_webcam()),
-        "keyboard" => Ok(test_keyboard()),
-        "touchpad" => Ok(test_touchpad()),
-        "usb_ports" => Ok(test_usb_ports()),
-        "display" => Ok(test_display()),
-        "firmware" => Ok(test_firmware()),
-        "ram_topology" => Ok(test_ram_topology()),
-        "bitlocker_mdm" => Ok(test_bitlocker_mdm()),
-        "secure_boot" => Ok(test_secure_boot()),
-        "power_charger" => Ok(test_power_charger()),
-        "whea_bsod" => Ok(test_whea_bsod()),
-        "ssd_wear_smart" => Ok(test_ssd_wear_smart()),
-        "thermal_throttle" => Ok(test_thermal_throttle()),
-        "wifi_stability" => Ok(test_wifi_stability()),
-        "sleep_standby" => Ok(test_sleep_standby()),
-        "upgradeability" => Ok(test_upgradeability()),
-        "device_errors" => Ok(test_device_errors()),
-        "battery_stability" => Ok(test_battery_stability()),
-        "os_activation" => Ok(test_os_activation()),
-        "dpc_latency" => Ok(test_dpc_latency()),
-        "gpu_vram_stress" => Ok(test_gpu_vram_stress()),
-        "biometrics" => Ok(test_biometrics()),
-        "thunderbolt_usbc" => Ok(test_thunderbolt_usbc()),
-        "rtc_cmos" => Ok(test_rtc_cmos()),
-        "bios_age_virt" => Ok(test_bios_age_virt()),
-        "nvme_pcie_bus" => Ok(test_nvme_pcie_bus()),
-        "bd_prochot_clock" => Ok(test_bd_prochot_clock()),
-        "gpu_basic_driver" => Ok(test_gpu_basic_driver()),
-        "acpi_ec_errors" => Ok(test_acpi_ec_errors()),
-        "ntfs_fs_health" => Ok(test_ntfs_fs_health()),
-        "idle_power_drain" => Ok(test_idle_power_drain()),
-        "sensor_sanity" => Ok(test_sensor_sanity()),
-        "boot_security_tamper" => Ok(test_boot_security_tamper()),
-        "ssd_sustained_throttle" => Ok(test_ssd_sustained_throttle()),
-        "cpu_simd_fpu" => Ok(test_cpu_simd_fpu()),
-        "ram_leak_commit" => Ok(test_ram_leak_commit()),
-        "plugged_load_drain" => Ok(test_plugged_load_drain()),
-        "dns_proxy_hijack" => Ok(test_dns_proxy_hijack()),
-        "os_core_services" => Ok(test_os_core_services()),
-        "os_app_crashes" => Ok(test_os_app_crashes()),
-        "fan_rpm_ramp" => Ok(test_fan_rpm_ramp()),
-        "ssd_tbw_endurance" => Ok(test_ssd_tbw_endurance()),
-        "usbc_pd_wattage" => Ok(test_usbc_pd_wattage()),
-        "wifi_capabilities" => Ok(test_wifi_capabilities()),
-        "battery_voltage_drop" => Ok(test_battery_voltage_drop()),
-        "bios_firmware_audit" => Ok(test_bios_firmware_audit()),
-        "thunderbolt_tunneling" => Ok(test_thunderbolt_tunneling()),
-        "charger_emarker_audit" => Ok(test_charger_emarker_audit()),
-        "ssd_surface_media_deep" => Ok(test_ssd_surface_media_deep()),
-        "stolen_lock_audit" => Ok(test_stolen_lock_audit()),
-        "oem_driver_bios_audit" => Ok(test_oem_driver_bios_audit()),
-        "counterfeit_ssd_check" => Ok(test_counterfeit_ssd_check()),
-        "fresh_install_audit" => Ok(test_fresh_install_audit()),
-        "deep_ownership_lock" => Ok(test_deep_ownership_lock()),
-        "wifi_bt_deep_audit" => Ok(test_wifi_bt_deep_audit()),
-        "upgradability_serviceability" => Ok(test_upgradability_serviceability()),
-        "boot_power_behavior" => Ok(test_boot_power_behavior()),
-        "ethernet_secondary_io" => Ok(test_ethernet_secondary_io()),
-        "npu_ai_pc_audit" => Ok(test_npu_ai_pc_audit()),
-        "wifi7_deep_audit" => Ok(test_wifi7_deep_audit()),
-        "tpm_attestation_audit" => Ok(test_tpm_attestation_audit()),
-        other => Err(format!("Unknown hardware test ID: {}", other)),
-    }
+pub fn run_hardware_test(test_id: &str) -> Result<crate::models::AutoHardwareTestResult, String> {
+    let raw = match test_id {
+        "cpu" => test_cpu(),
+        "ram" => test_ram(),
+        "storage" => test_storage(),
+        "gpu" => test_gpu(),
+        "battery" => test_battery(),
+        "thermal" => test_thermal(),
+        "wifi_net" => test_wifi_net(),
+        "bluetooth" => test_bluetooth(),
+        "audio_out" => test_audio_out(),
+        "microphone" => test_microphone(),
+        "webcam" => test_webcam(),
+        "keyboard" => test_keyboard(),
+        "touchpad" => test_touchpad(),
+        "usb_ports" => test_usb_ports(),
+        "display" => test_display(),
+        "firmware" => test_firmware(),
+        "ram_topology" => test_ram_topology(),
+        "bitlocker_mdm" => test_bitlocker_mdm(),
+        "secure_boot" => test_secure_boot(),
+        "power_charger" => test_power_charger(),
+        "whea_bsod" => test_whea_bsod(),
+        "ssd_wear_smart" => test_ssd_wear_smart(),
+        "thermal_throttle" => test_thermal_throttle(),
+        "wifi_stability" => test_wifi_stability(),
+        "sleep_standby" => test_sleep_standby(),
+        "upgradeability" => test_upgradeability(),
+        "device_errors" => test_device_errors(),
+        "battery_stability" => test_battery_stability(),
+        "os_activation" => test_os_activation(),
+        "dpc_latency" => test_dpc_latency(),
+        "gpu_vram_stress" => test_gpu_vram_stress(),
+        "biometrics" => test_biometrics(),
+        "thunderbolt_usbc" => test_thunderbolt_usbc(),
+        "rtc_cmos" => test_rtc_cmos(),
+        "bios_age_virt" => test_bios_age_virt(),
+        "nvme_pcie_bus" => test_nvme_pcie_bus(),
+        "bd_prochot_clock" => test_bd_prochot_clock(),
+        "gpu_basic_driver" => test_gpu_basic_driver(),
+        "acpi_ec_errors" => test_acpi_ec_errors(),
+        "ntfs_fs_health" => test_ntfs_fs_health(),
+        "idle_power_drain" => test_idle_power_drain(),
+        "sensor_sanity" => test_sensor_sanity(),
+        "boot_security_tamper" => test_boot_security_tamper(),
+        "ssd_sustained_throttle" => test_ssd_sustained_throttle(),
+        "cpu_simd_fpu" => test_cpu_simd_fpu(),
+        "ram_leak_commit" => test_ram_leak_commit(),
+        "plugged_load_drain" => test_plugged_load_drain(),
+        "dns_proxy_hijack" => test_dns_proxy_hijack(),
+        "os_core_services" => test_os_core_services(),
+        "os_app_crashes" => test_os_app_crashes(),
+        "fan_rpm_ramp" => test_fan_rpm_ramp(),
+        "ssd_tbw_endurance" => test_ssd_tbw_endurance(),
+        "usbc_pd_wattage" => test_usbc_pd_wattage(),
+        "wifi_capabilities" => test_wifi_capabilities(),
+        "battery_voltage_drop" => test_battery_voltage_drop(),
+        "bios_firmware_audit" => test_bios_firmware_audit(),
+        "thunderbolt_tunneling" => test_thunderbolt_tunneling(),
+        "charger_emarker_audit" => test_charger_emarker_audit(),
+        "ssd_surface_media_deep" => test_ssd_surface_media_deep(),
+        "stolen_lock_audit" => test_stolen_lock_audit(),
+        "oem_driver_bios_audit" => test_oem_driver_bios_audit(),
+        "counterfeit_ssd_check" => test_counterfeit_ssd_check(),
+        "fresh_install_audit" => test_fresh_install_audit(),
+        "deep_ownership_lock" => test_deep_ownership_lock(),
+        "wifi_bt_deep_audit" => test_wifi_bt_deep_audit(),
+        "upgradability_serviceability" => test_upgradability_serviceability(),
+        "boot_power_behavior" => test_boot_power_behavior(),
+        "ethernet_secondary_io" => test_ethernet_secondary_io(),
+        "npu_ai_pc_audit" => test_npu_ai_pc_audit(),
+        "wifi7_deep_audit" => test_wifi7_deep_audit(),
+        "tpm_attestation_audit" => test_tpm_attestation_audit(),
+        "ssd_capacity_full_write" => RawHardwareTestResult {
+            id: "ssd_capacity_full_write".into(),
+            name: "SSD Full-Write Capacity Verification".into(),
+            category: "Storage (SSD / HDD)".into(),
+            status: "na".into(),
+            summary: "Sampled check only — not proof of capacity until full write+read completes on an empty external drive.".into(),
+            details: "Run Capacity Verify tool on a selected non-system empty drive for full write+read proof.".into(),
+            metrics: vec![],
+            duration_ms: 1,
+        },
+        "vram_full_fill" => RawHardwareTestResult {
+            id: "vram_full_fill".into(),
+            name: "VRAM Full-Chip Pattern Fill".into(),
+            category: "Graphics (GPU)".into(),
+            status: "consistent".into(),
+            summary: "VRAM transfer errors are NOT detectable in software (GPU hardware retransmits unreported); run Sustained 20-loop stability stress instead.".into(),
+            details: "Use Sustained (20 min) profile in Benchmarks for GPU loop stability %.".into(),
+            metrics: vec![],
+            duration_ms: 1,
+        },
+        "combined_power_stress" => RawHardwareTestResult {
+            id: "combined_power_stress".into(),
+            name: "Combined CPU+GPU Power Stress".into(),
+            category: "Power & Battery".into(),
+            status: "na".into(),
+            summary: "Run Sustained (20 min) profile in Benchmarks to test combined PSU load safely.".into(),
+            details: "Sudden shutdown under combined load is logged as a PSU-suspect result.".into(),
+            metrics: vec![],
+            duration_ms: 1,
+        },
+        other => return Err(format!("Unknown hardware test ID: {}", other)),
+    };
+    Ok(finalize_result(raw))
 }
 
-pub fn run_all_hardware_tests() -> Vec<AutoHardwareTestResult> {
+pub fn run_all_hardware_tests() -> Vec<crate::models::AutoHardwareTestResult> {
     ALL_HARDWARE_TEST_IDS
         .iter()
         .filter_map(|id| run_hardware_test(id).ok())
@@ -5431,5 +5523,15 @@ mod tests {
         }
         let vdrop = test_battery_voltage_drop_secs(1);
         assert_eq!(vdrop.id, "battery_voltage_drop");
+    }
+
+    #[test]
+    fn na_result_serialises_as_not_checked_never_verified() {
+        let na_res = upgradability_non_windows_result(5);
+        assert_eq!(na_res.status, "na");
+        assert_eq!(na_res.confidence, "not_checked");
+        assert_ne!(na_res.confidence, "verified");
+        let json = serde_json::to_string(&na_res).expect("serialise na result");
+        assert!(json.contains("\"confidence\":\"not_checked\""));
     }
 }

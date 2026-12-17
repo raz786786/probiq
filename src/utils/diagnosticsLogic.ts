@@ -120,3 +120,14 @@ export function classifySpeakerDistortion(
     text: "Clean speaker output across all tested frequencies.",
   };
 }
+
+export function computeBatteryTruthHealth(
+  fullChargeMwh: number,
+  designMwh: number
+): number | null {
+  if (!Number.isFinite(fullChargeMwh) || !Number.isFinite(designMwh) || designMwh <= 0) {
+    return null;
+  }
+  const pct = (fullChargeMwh / designMwh) * 100;
+  return Math.round(pct * 10) / 10;
+}

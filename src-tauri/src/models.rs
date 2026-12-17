@@ -176,6 +176,10 @@ pub struct LaptopTestItem {
     pub notes: String,
     #[serde(default)]
     pub plain_explanation: String,
+    #[serde(default)]
+    pub confidence: String, // "verified" | "consistent" | "not_checked" | "cannot_verify"
+    #[serde(default)]
+    pub confidence_note: String,
     pub checked_at: Option<String>,
 }
 
@@ -184,6 +188,22 @@ pub struct LaptopReport {
     pub report_id: String,
     pub generated_at: String,
     pub inspector_note: String,
+    #[serde(default)]
+    pub app_version: String,
+    #[serde(default)]
+    pub profile_version: String,
+    #[serde(default)]
+    pub profile_name: String,
+    #[serde(default)]
+    pub duration_ms: u64,
+    #[serde(default)]
+    pub conditions: String,
+    #[serde(default)]
+    pub run_by_user: String,
+    #[serde(default)]
+    pub skipped_summary: Vec<String>,
+    #[serde(default)]
+    pub full_profile_certified: bool,
     pub identity: SystemIdentity,
     pub tests: Vec<LaptopTestItem>,
 }
@@ -333,4 +353,8 @@ pub struct AutoHardwareTestResult {
     pub details: String,
     pub metrics: Vec<String>,
     pub duration_ms: u64,
+    #[serde(default)]
+    pub confidence: String,
+    #[serde(default)]
+    pub confidence_note: String,
 }
