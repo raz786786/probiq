@@ -1,6 +1,6 @@
 [package]
 name = "probiq"
-version = "2.0.0"
+version = "3.0.0"
 description = "Cross-platform hardware diagnostics, live telemetry, and laptop testing suite"
 authors = ["Probiq"]
 edition = "2021"

@@ -19,6 +19,28 @@ pub struct CapacityVerifyResult {
     pub duration_ms: u64,
 }
 
+pub fn is_same_physical_disk(target_disk: Option<u32>, sys_disk: Option<u32>) -> bool {
+    match (target_disk, sys_disk) {
+        (Some(t), Some(s)) => t == s,
+        _ => false,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn windows_disk_number_for_drive(drive_letter: char) -> Option<u32> {
+    use std::os::windows::process::CommandExt;
+    let cmd = format!(
+        "(Get-Partition -DriveLetter '{}' -ErrorAction SilentlyContinue).DiskNumber",
+        drive_letter
+    );
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &cmd])
+        .creation_flags(0x08000000)
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&out.stdout).trim().parse::<u32>().ok()
+}
+
 pub fn is_system_drive(mount_point: &str) -> bool {
     let trimmed = mount_point.trim();
     if trimmed == "/" || trimmed.eq_ignore_ascii_case("C:\\") || trimmed.eq_ignore_ascii_case("C:/") || trimmed.eq_ignore_ascii_case("C:") {
@@ -28,6 +50,24 @@ pub fn is_system_drive(mount_point: &str) -> bool {
         let sd = sys_drive.trim().to_uppercase();
         if !sd.is_empty() && trimmed.to_uppercase().starts_with(&sd) {
             return true;
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(target_letter) = trimmed.chars().next().filter(|c| c.is_ascii_alphabetic()) {
+            let sys_letter = std::env::var("SystemDrive")
+                .ok()
+                .and_then(|s| s.chars().next())
+                .unwrap_or('C');
+            if target_letter.eq_ignore_ascii_case(&sys_letter) {
+                return true;
+            }
+            if is_same_physical_disk(
+                windows_disk_number_for_drive(target_letter),
+                windows_disk_number_for_drive(sys_letter),
+            ) {
+                return true;
+            }
         }
     }
     false
@@ -171,7 +211,15 @@ mod tests {
     fn system_drive_is_blocked() {
         assert!(is_system_drive("C:\\"));
         assert!(is_system_drive("/"));
-        assert!(!is_system_drive("E:\\"));
+        assert!(is_same_physical_disk(Some(0), Some(0)));
+        assert!(!is_same_physical_disk(Some(1), Some(0)));
+    }
+
+    #[test]
+    fn same_physical_disk_as_system_drive_is_blocked() {
+        assert!(is_same_physical_disk(Some(0), Some(0)));
+        assert!(!is_same_physical_disk(Some(2), Some(0)));
+        assert!(!is_same_physical_disk(None, Some(0)));
     }
 
     #[test]

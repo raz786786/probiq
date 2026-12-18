@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Globe, KeyRound, Moon, Palette, RefreshCw, Sun } from "lucide-react";
+import { Contrast, Globe, KeyRound, Moon, Palette, RefreshCw, Sun, Type, Volume2 } from "lucide-react";
 import {
   LANGUAGES,
   REGIONS,
@@ -8,7 +8,10 @@ import {
   type AppLanguage,
   type AppPreferences,
   type DateFormatOption,
+  type DetailLevel,
   type TempUnit,
+  type TextSizeOption,
+  type ThemeMode,
 } from "../i18n/translations";
 import type { RepairCurrency } from "../data/plainEnglishGuides";
 import { isTauriRuntime } from "../services/backend";
@@ -20,8 +23,8 @@ import {
 } from "../services/warrantyApi";
 
 interface SettingsProps {
-  theme: "dark" | "light";
-  onThemeChange: (t: "dark" | "light") => void;
+  theme: ThemeMode;
+  onThemeChange: (t: ThemeMode) => void;
   accentColor: string;
   onAccentChange: (c: string) => void;
   refreshIntervalMs: number;
@@ -173,14 +176,14 @@ export default function Settings({
       </div>
 
       <div className="card p-6 space-y-5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold text-base">Theme Mode</h2>
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Instant CSS-variable switching with zero UI freeze
+              Instant CSS-variable switching with high-contrast accessibility support
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               className={theme === "dark" ? "btn-primary" : "btn-secondary"}
               onClick={() => onThemeChange("dark")}
@@ -192,6 +195,76 @@ export default function Settings({
               onClick={() => onThemeChange("light")}
             >
               <Sun size={14} /> Light white
+            </button>
+            <button
+              className={theme === "high-contrast" ? "btn-primary" : "btn-secondary"}
+              onClick={() => onThemeChange("high-contrast")}
+            >
+              <Contrast size={14} /> High contrast
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t text-xs" style={{ borderColor: "var(--border)" }}>
+          <div>
+            <label className="font-semibold mb-1.5 flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
+              <Type size={13} /> Text size
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: "normal" as TextSizeOption, label: "16px Default" },
+                  { id: "large" as TextSizeOption, label: "18px Large" },
+                  { id: "xlarge" as TextSizeOption, label: "20px X-Large" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onPrefsChange({ ...prefs, textSize: opt.id })}
+                  className={`px-2.5 py-1.5 rounded-lg border font-medium ${prefs.textSize === opt.id ? "btn-primary" : "btn-secondary"}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold mb-1.5" style={{ color: "var(--text-muted)" }}>
+              Detail level
+            </label>
+            <div className="flex gap-1.5">
+              {(
+                [
+                  { id: "simple" as DetailLevel, label: "Simple (plain words)" },
+                  { id: "expert" as DetailLevel, label: "Expert (raw codes)" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onPrefsChange({ ...prefs, detailLevel: opt.id })}
+                  className={`px-2.5 py-1.5 rounded-lg border font-medium ${prefs.detailLevel === opt.id ? "btn-primary" : "btn-secondary"}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="font-semibold mb-1.5 flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
+              <Volume2 size={13} /> Spoken progress
+            </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={prefs.spokenProgress}
+              onClick={() => onPrefsChange({ ...prefs, spokenProgress: !prefs.spokenProgress })}
+              className={`px-3 py-1.5 rounded-lg border font-medium ${prefs.spokenProgress ? "btn-primary" : "btn-secondary"}`}
+            >
+              {prefs.spokenProgress ? "On — reads test milestones" : "Off — silent"}
             </button>
           </div>
         </div>
@@ -340,7 +413,7 @@ export default function Settings({
         <h2 className="font-semibold text-base">Runtime Information</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs" style={{ color: "var(--text-secondary)" }}>
           <div>
-            <strong>Application:</strong> Probiq v2.5.0 — Know what&apos;s inside (Rust + Tauri v2)
+            <strong>Application:</strong> Probiq v3.0.0 — Know what&apos;s inside (Rust + Tauri v2)
           </div>
           <div>
             <strong>Backend Mode:</strong>{" "}

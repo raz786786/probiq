@@ -2,36 +2,40 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   FileCheck2,
   Laptop,
   Play,
   RefreshCw,
+  Search,
   ShieldCheck,
-  Stethoscope,
 } from "lucide-react";
-import { PROBLEM_GROUPS, type ProblemGroupId } from "../data/problemGroups";
+import {
+  PROBIQ_MODULES,
+  PROBIQ_TOOLS,
+  searchProbiqTools,
+  type ModuleId,
+  type ToolDef,
+} from "../data/probiqTools";
+import type { ProblemGroupId } from "../data/problemGroups";
 import { t, type AppPreferences } from "../i18n/translations";
 import { collectSystemIdentity, getSystemOverview, runFullDiagnostics } from "../services/backend";
 import type { DiagnosticsReport, SystemIdentity, SystemOverview, TestStatus } from "../types/hardware";
 
 export type MainMenuId =
-  | "dashboard"
-  | "diagnose"
-  | "monitor"
+  | "home"
+  | "tools"
   | "problems"
   | "reports"
   | "settings";
 
-export type DiagnoseSubTabId =
-  | "lab"
-  | "battery"
-  | "locks"
-  | "capacity"
-  | "benchmarks"
-  | "utilities"
-  | "network"
-  | "ai";
+export type ToolOpenTarget = {
+  moduleId?: ModuleId | "all";
+  toolId?: string;
+  query?: string;
+  symptom?: ProblemGroupId;
+};
 
 interface SavedLabTest {
   id: string;
@@ -44,8 +48,31 @@ interface SavedLabTest {
 
 interface HomeHubProps {
   prefs: AppPreferences;
-  onNavigate: (tab: MainMenuId, opts?: { sub?: DiagnoseSubTabId; symptom?: ProblemGroupId }) => void;
+  onNavigate: (tab: MainMenuId, opts?: ToolOpenTarget) => void;
 }
+
+const SYMPTOMS: { label: string; query: string }[] = [
+  { label: "Slow laptop", query: "slow" },
+  { label: "Overheating / loud fan", query: "overheating" },
+  { label: "Battery dies fast", query: "battery" },
+  { label: "Won't sleep / drains overnight", query: "sleep" },
+  { label: "No sound / stutter", query: "sound" },
+  { label: "Screen & flicker", query: "screen" },
+  { label: "Storage & fake SSD", query: "storage" },
+  { label: "Wi-Fi & network", query: "network" },
+];
+
+const LAPTOP_PARTS: { id: string; label: string; x: number; y: number; w: number; h: number; moduleId: ModuleId; toolId?: string }[] = [
+  { id: "screen", label: "Screen", x: 90, y: 18, w: 220, h: 112, moduleId: "diagnose", toolId: "display" },
+  { id: "webcam", label: "Webcam", x: 188, y: 8, w: 24, h: 10, moduleId: "diagnose", toolId: "webcam" },
+  { id: "cpu", label: "CPU & Fans", x: 105, y: 145, w: 90, h: 28, moduleId: "battery", toolId: "thermal" },
+  { id: "storage", label: "SSD / Disk", x: 205, y: 145, w: 90, h: 28, moduleId: "disks", toolId: "ssd_wear_smart" },
+  { id: "keyboard", label: "Keyboard", x: 95, y: 178, w: 210, h: 32, moduleId: "diagnose", toolId: "keyboard" },
+  { id: "battery", label: "Battery", x: 95, y: 214, w: 95, h: 24, moduleId: "battery", toolId: "battery_truth" },
+  { id: "trackpad", label: "Trackpad", x: 195, y: 214, w: 58, h: 24, moduleId: "diagnose", toolId: "touchpad" },
+  { id: "wifi", label: "Wi-Fi", x: 258, y: 214, w: 47, h: 24, moduleId: "network", toolId: "wifi_net" },
+  { id: "ports", label: "Ports", x: 64, y: 162, w: 26, h: 52, moduleId: "diagnose", toolId: "usb_ports" },
+];
 
 function loadLabSnapshot(): { tests: SavedLabTest[]; identity: SystemIdentity | null } {
   try {
@@ -66,6 +93,8 @@ export default function HomeHub({ prefs, onNavigate }: HomeHubProps) {
   const [identity, setIdentity] = useState<SystemIdentity | null>(null);
   const [diagReport, setDiagReport] = useState<DiagnosticsReport | null>(null);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeMatchIdx, setActiveMatchIdx] = useState(0);
 
   const labSnapshot = useMemo(() => loadLabSnapshot(), []);
 
@@ -99,70 +128,41 @@ export default function HomeHub({ prefs, onNavigate }: HomeHubProps) {
   const warningCount = warnTests.length + diagWarn.length;
   const totalProblemCount = criticalCount + warningCount;
 
-  const healthScore = useMemo(() => {
+  // Fix: never invent 100 when no scan or diagnostic data exists yet
+  const healthScore: number | null = useMemo(() => {
     if (doneTests.length > 0) {
       const penalty = failTests.length * 14 + warnTests.length * 5;
       return Math.max(0, Math.min(100, 100 - penalty));
     }
-    return diagReport?.health_score ?? 100;
-  }, [doneTests.length, failTests.length, warnTests.length, diagReport?.health_score]);
+    if (diagReport) return diagReport.health_score;
+    return null;
+  }, [doneTests.length, failTests.length, warnTests.length, diagReport]);
 
   const verdictLine = useMemo(() => {
+    if (healthScore == null) {
+      return "Not checked yet — run Full laptop check to measure hardware health";
+    }
     if (criticalCount > 0) {
       return `${criticalCount} ${t(prefs.language, "dash.criticalStop")}`;
     }
     if (warningCount > 0) {
       return `${totalProblemCount} ${t(prefs.language, "dash.needsAttention")}`;
     }
-    if (doneTests.length === 0 && !diagReport) {
-      return t(prefs.language, "dash.noScanYet");
-    }
     return t(prefs.language, "dash.healthy");
-  }, [criticalCount, warningCount, totalProblemCount, doneTests.length, diagReport, prefs.language]);
+  }, [healthScore, criticalCount, warningCount, totalProblemCount, prefs.language]);
 
   const worstProblem = useMemo(() => {
-    if (failTests.length > 0) {
-      return {
-        severity: "Critical" as const,
-        title: failTests[0].name,
-        summary: failTests[0].summary,
-      };
-    }
-    if (diagCritical.length > 0) {
-      return {
-        severity: "Critical" as const,
-        title: diagCritical[0].title,
-        summary: diagCritical[0].description,
-      };
-    }
-    if (warnTests.length > 0) {
-      return {
-        severity: "Warning" as const,
-        title: warnTests[0].name,
-        summary: warnTests[0].summary,
-      };
-    }
-    if (diagWarn.length > 0) {
-      return {
-        severity: "Warning" as const,
-        title: diagWarn[0].title,
-        summary: diagWarn[0].description,
-      };
-    }
+    if (failTests.length > 0) return { severity: "Critical" as const, title: failTests[0].name, summary: failTests[0].summary };
+    if (diagCritical.length > 0) return { severity: "Critical" as const, title: diagCritical[0].title, summary: diagCritical[0].description };
+    if (warnTests.length > 0) return { severity: "Warning" as const, title: warnTests[0].name, summary: warnTests[0].summary };
+    if (diagWarn.length > 0) return { severity: "Warning" as const, title: diagWarn[0].title, summary: diagWarn[0].description };
     return null;
   }, [failTests, warnTests, diagCritical, diagWarn]);
 
-  const tpmTest = labSnapshot.tests.find((item) => item.id === "tpm_attestation_audit");
-  const tpmStatusText = tpmTest && tpmTest.status !== "pending"
-    ? tpmTest.summary.includes("TPM Ready: PASS")
-      ? "TPM 2.0 Ready"
-      : "TPM Needs Check"
-    : "TPM: Run scan";
-  const secureBootText = tpmTest && tpmTest.status !== "pending"
-    ? tpmTest.summary.includes("SecureBoot: PASS")
-      ? "Secure Boot On"
-      : "Secure Boot Off"
-    : "Secure Boot: Run scan";
+  const searchHits = useMemo<ToolDef[]>(() => {
+    if (!searchQuery.trim()) return [];
+    return searchProbiqTools(searchQuery).slice(0, 8);
+  }, [searchQuery]);
 
   const activeId = identity ?? labSnapshot.identity;
   const totalRamGb = overview?.memory.total_bytes
@@ -170,72 +170,110 @@ export default function HomeHub({ prefs, onNavigate }: HomeHubProps) {
     : activeId?.total_memory_gb
       ? Math.round(activeId.total_memory_gb)
       : null;
-  const totalStorageGb = overview
-    ? Math.round(
-        overview.disks
-          .filter((d) => !d.is_removable)
-          .reduce((acc, d) => acc + d.total_bytes, 0) /
-          1000 ** 3
-      )
-    : null;
-  const gpuText = (overview?.gpus?.length ? overview.gpus : activeId?.gpus ?? [])
-    .map((g) => g.name)
-    .join(" + ");
 
-  const quickSymptoms = PROBLEM_GROUPS.slice(0, 6);
-  const lastReportExists = doneTests.length > 0;
+  const moduleCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const tool of PROBIQ_TOOLS) {
+      map[tool.module] = (map[tool.module] ?? 0) + 1;
+    }
+    return map;
+  }, []);
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-5">
-      {/* Header + Live Status Chips */}
+      {/* Top Health Prompt */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
             {t(prefs.language, "dash.question")}
           </h1>
-          <div className="flex flex-wrap items-center gap-2 mt-2">
-            <span
-              className="text-xs font-semibold px-2.5 py-1 rounded-full"
-              style={{
-                background: "var(--chip-bg, var(--bg-hover))",
-                border: "1px solid var(--border)",
-              }}
-            >
-              {overview ? `${overview.os_name} ${overview.os_version}` : activeId?.os_name || "Windows / Desktop OS"}
-            </span>
-            <span
-              className="text-xs font-semibold px-2.5 py-1 rounded-full"
-              style={{
-                background: "var(--chip-bg, var(--bg-hover))",
-                border: "1px solid var(--border)",
-              }}
-            >
-              <ShieldCheck size={12} className="inline mr-1" color="var(--accent)" />
-              {tpmStatusText}
-            </span>
-            <span
-              className="text-xs font-semibold px-2.5 py-1 rounded-full"
-              style={{
-                background: "var(--chip-bg, var(--bg-hover))",
-                border: "1px solid var(--border)",
-              }}
-            >
-              {secureBootText}
-            </span>
-          </div>
+          <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
+            Four ways to find any tool: type your problem, pick a symptom, click a laptop part, or open a module.
+          </p>
         </div>
-
         <button
           type="button"
-          className="btn-secondary text-xs"
+          className="btn-secondary text-sm"
+          aria-label="Refresh laptop status and hardware inventory"
           onClick={refreshAll}
           disabled={loading}
         >
-          <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
+          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
         </button>
       </div>
 
-      {/* Health Score + Worst Problem Summary Card */}
+      {/* Way 1: Type the problem (keyboard-navigable live search) */}
+      <div className="card p-4 space-y-3">
+        <label htmlFor="home-tool-search" className="block text-sm font-bold">
+          1. Type your problem or tool name
+        </label>
+        <div className="relative">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2" color="var(--text-muted)" />
+          <input
+            id="home-tool-search"
+            aria-label="Search across all Probiq diagnostic, repair, disk, and security tools"
+            type="text"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setActiveMatchIdx(0);
+            }}
+            onKeyDown={(e) => {
+              if (!searchHits.length) return;
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setActiveMatchIdx((i) => (i + 1) % searchHits.length);
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setActiveMatchIdx((i) => (i - 1 + searchHits.length) % searchHits.length);
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                const picked = searchHits[activeMatchIdx] ?? searchHits[0];
+                if (picked) onNavigate("tools", { moduleId: picked.module, toolId: picked.id });
+              }
+            }}
+            placeholder='Try "no sound", "battery", "Secure Boot 2023", "BitLocker", or "BD PROCHOT"...'
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border text-base outline-none"
+            style={{
+              background: "var(--input-bg, var(--bg-primary))",
+              borderColor: "var(--border)",
+              color: "var(--text-primary)",
+            }}
+          />
+        </div>
+
+        {searchHits.length > 0 && (
+          <div role="listbox" aria-label="Matching tools" className="space-y-1.5">
+            {searchHits.map((tool, idx) => (
+              <button
+                key={tool.id}
+                role="option"
+                aria-selected={idx === activeMatchIdx}
+                type="button"
+                onClick={() => onNavigate("tools", { moduleId: tool.module, toolId: tool.id })}
+                className="w-full p-3 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer border"
+                style={{
+                  background: idx === activeMatchIdx ? "var(--bg-hover)" : "var(--bg-secondary)",
+                  borderColor: idx === activeMatchIdx ? "var(--accent)" : "var(--border)",
+                }}
+              >
+                <div>
+                  <div className="font-bold text-sm">
+                    {tool.name}
+                    {prefs.detailLevel === "expert" && tool.technical_name ? ` (${tool.technical_name})` : ""}
+                  </div>
+                  <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                    {tool.description}
+                  </div>
+                </div>
+                <ArrowRight size={15} color="var(--accent)" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Health Score & Worst Problem Summary */}
       <div className="card p-5 grid grid-cols-1 lg:grid-cols-3 gap-5 items-center">
         <div className="flex items-center gap-4">
           <div
@@ -243,23 +281,43 @@ export default function HomeHub({ prefs, onNavigate }: HomeHubProps) {
             style={{
               background: "var(--bg-secondary)",
               border: `3px solid ${
-                criticalCount > 0 ? "var(--red)" : warningCount > 0 ? "var(--yellow)" : "var(--accent)"
+                healthScore == null
+                  ? "var(--border)"
+                  : criticalCount > 0
+                    ? "var(--red)"
+                    : warningCount > 0
+                      ? "var(--yellow)"
+                      : "var(--accent)"
               }`,
             }}
           >
-            <span className="text-2xl font-extrabold font-mono-num">{healthScore}</span>
-            <span className="text-[10px] font-bold uppercase" style={{ color: "var(--text-muted)" }}>
-              / 100
+            <span className="text-2xl font-extrabold font-mono-num">
+              {healthScore != null ? healthScore : "—"}
+            </span>
+            <span className="text-xs font-bold uppercase" style={{ color: "var(--text-muted)" }}>
+              {healthScore != null ? "/ 100" : "N/A"}
             </span>
           </div>
           <div className="space-y-1">
-            <div className="text-sm font-bold" style={{ color: criticalCount > 0 ? "var(--red)" : warningCount > 0 ? "var(--yellow)" : "var(--accent)" }}>
+            <div
+              className="text-sm font-bold"
+              style={{
+                color:
+                  healthScore == null
+                    ? "var(--text-primary)"
+                    : criticalCount > 0
+                      ? "var(--red)"
+                      : warningCount > 0
+                        ? "var(--yellow)"
+                        : "var(--accent)",
+              }}
+            >
               {verdictLine}
             </div>
-            <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              {doneTests.length > 0
-                ? `${doneTests.length} diagnostic checks completed · ${totalProblemCount} problem(s)`
-                : "71 automated checks + 12 guided checks ready"}
+            <div className="text-xs font-mono-num" style={{ color: "var(--text-secondary)" }}>
+              <Laptop size={12} className="inline mr-1" />
+              {overview?.cpu.brand || activeId?.cpu_brand || "Detecting CPU..."}
+              {totalRamGb != null ? ` · ${totalRamGb} GB RAM` : ""}
             </div>
           </div>
         </div>
@@ -272,132 +330,167 @@ export default function HomeHub({ prefs, onNavigate }: HomeHubProps) {
           }}
         >
           <div className="space-y-1 min-w-0 flex-1">
-            <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+            <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
               {t(prefs.language, "dash.worstProblem")}
             </div>
             {worstProblem ? (
-              <>
-                <div className="font-bold text-sm flex items-center gap-1.5">
-                  <AlertTriangle
-                    size={14}
-                    color={worstProblem.severity === "Critical" ? "var(--red)" : "var(--yellow)"}
-                  />
-                  <span>{worstProblem.title}</span>
-                </div>
-                <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-                  {worstProblem.summary}
-                </div>
-              </>
+              <div className="font-bold text-sm flex items-center gap-1.5">
+                <AlertTriangle size={15} color={worstProblem.severity === "Critical" ? "var(--red)" : "var(--yellow)"} />
+                <span>{worstProblem.title}: {worstProblem.summary}</span>
+              </div>
             ) : (
               <div className="text-xs flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}>
                 <CheckCircle2 size={14} color="var(--accent)" />
-                <span>{t(prefs.language, "dash.noneFound")}</span>
+                <span>{healthScore == null ? "Run a scan to inspect 71 automated hardware & Windows checks." : t(prefs.language, "dash.noneFound")}</span>
               </div>
             )}
           </div>
 
           <div className="flex flex-wrap gap-2">
             {worstProblem && (
-              <button
-                type="button"
-                className="btn-secondary text-xs"
-                onClick={() => onNavigate("problems")}
-              >
+              <button type="button" className="btn-secondary text-sm" onClick={() => onNavigate("problems")}>
                 {t(prefs.language, "dash.showMe")}
               </button>
             )}
             <button
               type="button"
-              className="btn-primary text-xs"
-              onClick={() => onNavigate("diagnose", { sub: "lab" })}
+              className="btn-primary text-sm"
+              onClick={() => onNavigate("tools", { moduleId: "diagnose", toolId: "full_laptop_check" })}
             >
-              <Play size={13} /> {t(prefs.language, "dash.runFull")}
+              <Play size={14} /> {t(prefs.language, "dash.runFull")}
             </button>
           </div>
         </div>
       </div>
 
-      {/* One-line Hardware Identity */}
-      <div
-        className="card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num"
-        style={{ background: "var(--bg-secondary)" }}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <Laptop size={15} color="var(--accent)" className="shrink-0" />
-          <span className="truncate">
-            {overview?.cpu.brand || activeId?.cpu_brand || "Detecting CPU..."}
-            {totalRamGb != null ? ` · ${totalRamGb} GB RAM` : ""}
-            {totalStorageGb != null && totalStorageGb > 0 ? ` · ${totalStorageGb} GB storage` : ""}
-            {gpuText ? ` · ${gpuText}` : ""}
-          </span>
-        </div>
-        <span style={{ color: "var(--text-muted)" }}>
-          {activeId?.manufacturer ? `${activeId.manufacturer} ${activeId.model}`.trim() : overview?.host_name || ""}
-          {activeId?.serial_number ? ` · SN: ${activeId.serial_number}` : ""}
-        </span>
-      </div>
-
-      {/* Four Action Cards in Required Order */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <button
-          type="button"
-          onClick={() => onNavigate("diagnose", { sub: "lab" })}
-          className="card card-interactive p-5 text-left cursor-pointer space-y-2 transition-colors"
-        >
-          <Play size={22} color="var(--accent)" />
-          <div className="font-bold text-base">{t(prefs.language, "dash.runFull")}</div>
-          <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            Run all 71 automated hardware &amp; Windows health tests plus 12 guided physical checks.
-          </p>
-        </button>
-
+      {/* Way 2 + Way 3: Pick a Symptom & Click a Part on Laptop Picture */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="card p-5 space-y-3">
-          <div className="flex items-center gap-2 font-bold text-base">
-            <Stethoscope size={20} color="var(--accent)" />
-            <span>{t(prefs.language, "dash.checkProblem")}</span>
-          </div>
-          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-            Pick a symptom to run only the relevant diagnostic checks:
+          <div className="font-bold text-base">2. Pick a symptom</div>
+          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+            Not sure which tool to open? Tap what the laptop is doing wrong:
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {quickSymptoms.map((grp) => (
+          <div className="flex flex-wrap gap-2">
+            {SYMPTOMS.map((sym) => (
               <button
-                key={grp.id}
+                key={sym.label}
                 type="button"
-                onClick={() => onNavigate("diagnose", { sub: "lab", symptom: grp.id })}
-                className="btn-secondary py-1 px-2.5 text-[11px]"
+                className="btn-secondary text-sm py-2 px-3"
+                onClick={() => onNavigate("tools", { query: sym.query })}
               >
-                {grp.label}
+                {sym.label}
               </button>
             ))}
           </div>
+          <div className="pt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn-secondary text-sm"
+              onClick={() => onNavigate("tools", { moduleId: "monitor", toolId: "live_sensors" })}
+            >
+              <Activity size={14} /> Open Monitor
+            </button>
+            <button type="button" className="btn-secondary text-sm" onClick={() => onNavigate("reports")}>
+              <FileCheck2 size={14} /> Open Signed Reports
+            </button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onNavigate("monitor")}
-          className="card card-interactive p-5 text-left cursor-pointer space-y-2 transition-colors"
-        >
-          <Activity size={22} color="var(--accent)" />
-          <div className="font-bold text-base">{t(prefs.language, "dash.monitorLaptop")}</div>
-          <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            Watch live CPU, GPU, RAM, storage, battery sensors, set temperature/wear alerts, and inspect scan trends.
+        <div className="card p-5 space-y-2">
+          <div className="font-bold text-base">3. Click a part on the laptop</div>
+          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+            Interactive parts diagram (fully keyboard-focusable):
           </p>
-        </button>
+          <svg
+            viewBox="0 0 400 250"
+            className="w-full max-h-52 rounded-xl border"
+            style={{ background: "var(--bg-secondary)", borderColor: "var(--border)" }}
+            role="group"
+            aria-label="Interactive laptop hardware diagram"
+          >
+            {/* Outer Lid + Base */}
+            <rect x="80" y="6" width="240" height="130" rx="8" fill="none" stroke="var(--border)" strokeWidth="2" />
+            <rect x="55" y="138" width="290" height="106" rx="10" fill="none" stroke="var(--border)" strokeWidth="2" />
+            {LAPTOP_PARTS.map((part) => (
+              <g
+                key={part.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Inspect ${part.label}`}
+                style={{ cursor: "pointer" }}
+                onClick={() => onNavigate("tools", { moduleId: part.moduleId, toolId: part.toolId })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onNavigate("tools", { moduleId: part.moduleId, toolId: part.toolId });
+                  }
+                }}
+              >
+                <rect
+                  x={part.x}
+                  y={part.y}
+                  width={part.w}
+                  height={part.h}
+                  rx="6"
+                  fill="var(--chip-bg, var(--bg-card))"
+                  stroke="var(--accent)"
+                  strokeWidth="1.5"
+                />
+                <text
+                  x={part.x + part.w / 2}
+                  y={part.y + part.h / 2 + 4}
+                  textAnchor="middle"
+                  fill="var(--text-primary)"
+                  fontSize="11"
+                  fontWeight="700"
+                >
+                  {part.label}
+                </text>
+              </g>
+            ))}
+          </svg>
+        </div>
+      </div>
 
-        <button
-          type="button"
-          onClick={() => onNavigate("reports")}
-          className="card card-interactive p-5 text-left cursor-pointer space-y-2 transition-colors"
-        >
-          <FileCheck2 size={22} color="var(--accent)" />
-          <div className="font-bold text-base">{t(prefs.language, "dash.lastReport")}</div>
-          <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            {lastReportExists
-              ? `Last scan: ${doneTests.length} checked · ${failTests.length} fail · ${warnTests.length} warning. Open SHA-256 signed proof & exports.`
-              : `${t(prefs.language, "dash.noReportYet")} — run a diagnosis first or open Reports.`}
-          </p>
-        </button>
+      {/* Way 4: Open Any of the 12 Modules */}
+      <div className="card p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold text-lg">4. Open a module (12 unified modules)</h2>
+            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+              Every module shares the exact same page layout, effect badges, and plain-English results.
+            </p>
+          </div>
+          <span className="text-xs font-mono-num" style={{ color: "var(--accent)" }}>
+            <ShieldCheck size={13} className="inline mr-1" />
+            Probiq v3.0.0 · {PROBIQ_TOOLS.length} wired tools
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {PROBIQ_MODULES.map((mod) => (
+            <button
+              key={mod.id}
+              type="button"
+              onClick={() => onNavigate("tools", { moduleId: mod.id })}
+              className="p-4 rounded-xl text-left border cursor-pointer transition-colors hover:border-[var(--accent)] space-y-1"
+              style={{ background: "var(--bg-secondary)", borderColor: "var(--border)" }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-base">{mod.name}</span>
+                <span
+                  className="text-xs font-mono-num px-2 py-0.5 rounded"
+                  style={{ background: "var(--chip-bg, var(--bg-card))", color: "var(--text-muted)" }}
+                >
+                  {moduleCounts[mod.id] ?? 0}
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                {mod.summary}
+              </p>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

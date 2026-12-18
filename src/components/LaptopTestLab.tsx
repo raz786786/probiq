@@ -188,7 +188,7 @@ const INITIAL_AUTO_TESTS: AutoRowState[] = [
   { id: "bios_firmware_audit", name: "BIOS/EC Version & Computrace Audit", category: "Motherboard & Firmware", status: "pending", summary: "Checks BIOS/EC version, age & Computrace/Absolute lock", details: "", metrics: [], notes: "", checked_at: null },
   { id: "oem_driver_bios_audit", name: "OEM Driver, Board-Swap & Serial Audit", category: "Motherboard & Firmware", status: "pending", summary: "Checks SMBIOS serial validity & Microsoft Basic fallback drivers", details: "", metrics: [], notes: "", checked_at: null },
   // 11. OS, Security & Software
-  { id: "dpc_latency", name: "Scheduler / DPC Latency & Audio Jitter", category: "OS, Security & Software", status: "pending", summary: "Detects driver stalls causing audio crackle & stutter", details: "", metrics: [], notes: "", checked_at: null },
+  { id: "dpc_latency", name: "Timer delay check", category: "OS, Security & Software", status: "pending", summary: "Times 80 short OS sleeps (no driver attribution)", details: "", metrics: [], notes: "", checked_at: null },
   { id: "biometrics", name: "Fingerprint & Biometrics Sensor", category: "OS, Security & Software", status: "pending", summary: "Checks fingerprint / IR biometric controller health", details: "", metrics: [], notes: "", checked_at: null },
   { id: "bitlocker_mdm", name: "MDM Corporate Lock & Encryption", category: "OS, Security & Software", status: "pending", summary: "Checks AzureAD/Domain/MDM enrollment & BitLocker/LUKS", details: "", metrics: [], notes: "", checked_at: null },
   { id: "stolen_lock_audit", name: "Stolen / Corporate Lock & Autopilot Audit", category: "OS, Security & Software", status: "pending", summary: "Unified Autopilot, Domain, BitLocker & Computrace buyer lock check", details: "", metrics: [], notes: "", checked_at: null },
@@ -223,7 +223,7 @@ const REPAIR_HINTS: Record<string, string> = {
   os_activation: "Unactivated or KMS volume license — reinstall clean OS and verify OEM key.",
   rtc_cmos: "Invalid system clock year — dead CMOS/RTC battery (or BIOS time not set).",
   bios_age_virt: "Blank/generic serial or old BIOS — check if motherboard was swapped and update BIOS.",
-  dpc_latency: "High DPC/scheduler jitter spikes — may cause audio crackle or stuttering; update drivers/BIOS.",
+  dpc_latency: "High OS timer delay jitter spikes — correlates with audio stutter; update drivers or BIOS.",
   bd_prochot_clock: "CPU locked at 400–800 MHz under load (BD PROCHOT) — check charger wattage/ID pin, EC reset, or motherboard sensor.",
   gpu_basic_driver: "Basic Display fallback or SUBSYS_00000000 — possible dead dGPU, VBIOS fault, or missing OEM graphics driver.",
   acpi_ec_errors: "ACPI/Embedded Controller timeout errors — BIOS update or EC reset recommended.",

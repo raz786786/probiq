@@ -1117,27 +1117,52 @@ fn test_bitlocker_mdm() -> AutoHardwareTestResult {
     }
 }
 
+pub fn parse_secure_boot_2023_status(raw: &str) -> (&'static str, String) {
+    let lower = raw.to_lowercase();
+    if lower.contains("windows uefi ca 2023") {
+        (
+            "pass",
+            "2023 UEFI CA installed (Windows UEFI CA 2023 present — valid past 19 Oct 2026 expiry of 2011 CA)".to_string(),
+        )
+    } else if lower.contains("unreadable") || raw.trim().is_empty() {
+        (
+            "warning",
+            "2023 Secure Boot certificate status could not be read — run as Administrator or check via Get-SecureBootUEFI db (2011 CA expired 19 Oct 2026)".to_string(),
+        )
+    } else {
+        (
+            "warning",
+            "2023 Secure Boot certificate (Windows UEFI CA 2023) NOT detected — 2011 CA expired 19 Oct 2026; install latest Windows cumulative/KB5062710 updates".to_string(),
+        )
+    }
+}
+
 fn test_secure_boot() -> AutoHardwareTestResult {
     let start = Instant::now();
     #[cfg(target_os = "windows")]
     {
         let out = run_ps(
-            "$sb = try { Confirm-SecureBootUEFI } catch { 'Unknown/Legacy' }; $os = (Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).Caption; \"$sb|$os\"",
+            "$sb = try { Confirm-SecureBootUEFI } catch { 'Unknown/Legacy' }; $os = (Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).Caption; $db = try { $bytes = (Get-SecureBootUEFI db -ErrorAction Stop).Bytes; [System.Text.Encoding]::ASCII.GetString($bytes) -replace '[^\\x20-\\x7E]', '' } catch { 'unreadable' }; $has2023 = if ($db -match 'Windows UEFI CA 2023') { 'Windows UEFI CA 2023' } elseif ($db -eq 'unreadable') { 'unreadable' } else { 'missing_2023' }; \"$sb|$os|$has2023\"",
         )
-        .unwrap_or_else(|| "Unknown|Windows".into());
+        .unwrap_or_else(|| "Unknown|Windows|unreadable".into());
         let parts: Vec<&str> = out.split('|').collect();
         let sb_val = parts.first().unwrap_or(&"Unknown").trim();
+        let os_caption = parts.get(1).unwrap_or(&"").trim();
+        let ca_raw = parts.get(2).unwrap_or(&"unreadable").trim();
+        let (ca_status, ca_note) = parse_secure_boot_2023_status(ca_raw);
         let enabled = sb_val.eq_ignore_ascii_case("true");
-        let unknown = sb_val.contains("Unknown");
-        let status = if enabled { "pass" } else if unknown { "warning" } else { "warning" };
+        let status = if enabled && ca_status == "pass" { "pass" } else { "warning" };
         return AutoHardwareTestResult {
             id: "secure_boot".into(),
-            name: "UEFI Secure Boot & Firmware Mode".into(),
+            name: "UEFI Secure Boot & 2023 Certificates".into(),
             category: "OS, Security & Software".into(),
             status: status.into(),
-            summary: format!("Secure Boot: {} · {}", if enabled { "Enabled" } else { sb_val }, parts.get(1).unwrap_or(&"")),
-            details: "Verifies UEFI Secure Boot state and OS edition".into(),
-            metrics: vec![format!("SecureBoot: {}", if enabled { "On" } else { sb_val })],
+            summary: format!("Secure Boot: {} · {} · {}", if enabled { "Enabled" } else { sb_val }, os_caption, ca_note),
+            details: "Checks UEFI Secure Boot state and whether the Windows UEFI CA 2023 certificate is present (2011 cert expired 19 Oct 2026).".into(),
+            metrics: vec![
+                format!("SecureBoot: {}", if enabled { "On" } else { sb_val }),
+                format!("2023 CA: {}", if ca_status == "pass" { "Installed" } else { "Check/Missing" }),
+            ],
             duration_ms: start.elapsed().as_millis() as u64,
         };
     }
@@ -1608,14 +1633,38 @@ fn test_wifi_stability() -> AutoHardwareTestResult {
     }
 }
 
+pub fn parse_powercfg_available_sleep(raw: &str) -> (bool, bool) {
+    let mut in_available = false;
+    let mut has_s3 = false;
+    let mut has_s0_net = false;
+    for line in raw.lines() {
+        let lower = line.to_lowercase();
+        if lower.contains("not available on this system") {
+            in_available = false;
+            continue;
+        }
+        if lower.contains("available on this system") {
+            in_available = true;
+            continue;
+        }
+        if in_available {
+            if lower.contains("standby (s3)") {
+                has_s3 = true;
+            }
+            if lower.contains("s0 low power idle) network connected") {
+                has_s0_net = true;
+            }
+        }
+    }
+    (has_s3, has_s0_net)
+}
+
 fn test_sleep_standby() -> AutoHardwareTestResult {
     let start = Instant::now();
     #[cfg(target_os = "windows")]
     {
         let out = run_ps("powercfg /a 2>$null").unwrap_or_default();
-        let low = out.to_lowercase();
-        let has_s3 = low.contains("standby (s3)");
-        let has_s0_net = low.contains("s0 low power idle) network connected");
+        let (has_s3, has_s0_net) = parse_powercfg_available_sleep(&out);
         let status = if has_s0_net && !has_s3 {
             "warning"
         } else {
@@ -1624,9 +1673,9 @@ fn test_sleep_standby() -> AutoHardwareTestResult {
         let summary = if has_s0_net && !has_s3 {
             "Modern Standby (S0 Network Connected) active — watch for hot-bag sleep drain".into()
         } else if has_s3 {
-            "Classic S3 Deep Sleep supported".into()
+            "Classic S3 Deep Sleep supported (listed under available sleep states)".into()
         } else {
-            "Power sleep states queried".into()
+            "Power sleep states queried (neither S3 nor S0 Network Connected active in available list)".into()
         };
         return AutoHardwareTestResult {
             id: "sleep_standby".into(),
@@ -1636,8 +1685,8 @@ fn test_sleep_standby() -> AutoHardwareTestResult {
             summary,
             details: out.lines().take(5).map(|l| l.trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" | "),
             metrics: vec![
-                format!("S3 Deep: {}", if has_s3 { "Yes" } else { "No" }),
-                format!("S0 NetConnected: {}", if has_s0_net { "Yes" } else { "No" }),
+                format!("S3 Deep (Available): {}", if has_s3 { "Yes" } else { "No" }),
+                format!("S0 NetConnected (Available): {}", if has_s0_net { "Yes" } else { "No" }),
             ],
             duration_ms: start.elapsed().as_millis() as u64,
         };
@@ -1961,11 +2010,11 @@ fn test_dpc_latency() -> AutoHardwareTestResult {
 
     AutoHardwareTestResult {
         id: "dpc_latency".into(),
-        name: "Scheduler / DPC Latency & Audio Jitter".into(),
+        name: "Timer delay check".into(),
         category: "OS, Security & Software".into(),
         status: status.into(),
-        summary: format!("Median +{:.1}ms · P95 +{:.1}ms · Max spike +{:.1}ms", median, p95, max_os),
-        details: "Detects driver IRQ/DPC stalls that cause audio crackling, stutter, and micro-freezes".into(),
+        summary: format!("Timer sleep jitter: Median +{:.1}ms · P95 +{:.1}ms · Max spike +{:.1}ms", median, p95, max_os),
+        details: "Times 80 short OS timer sleeps; cannot attribute a specific kernel driver (ETW trace needed for per-driver DPC attribution).".into(),
         metrics: vec![
             format!("Median: +{:.1}ms", median),
             format!("P95: +{:.1}ms", p95),
@@ -5331,6 +5380,96 @@ pub fn run_hardware_test(test_id: &str) -> Result<crate::models::AutoHardwareTes
             metrics: vec![],
             duration_ms: 1,
         },
+        "secure_boot_certificate_check" => {
+            let sb = test_secure_boot();
+            RawHardwareTestResult {
+                id: "secure_boot_certificate_check".into(),
+                name: "Secure Boot 2023 Certificate Check".into(),
+                category: sb.category,
+                status: sb.status,
+                summary: sb.summary,
+                details: sb.details,
+                metrics: sb.metrics,
+                duration_ms: sb.duration_ms,
+            }
+        }
+        "sleep_doctor" => {
+            let t0 = Instant::now();
+            #[cfg(target_os = "windows")]
+            let out = run_ps(
+                "$lw = (powercfg /lastwake 2>$null | Out-String).Trim(); $wt = (powercfg /waketimers 2>$null | Out-String).Trim(); $req = (powercfg /requests 2>$null | Out-String).Trim(); \"$lw|||$wt|||$req\""
+            ).unwrap_or_default();
+            #[cfg(not(target_os = "windows"))]
+            let out = String::new();
+            let parts: Vec<&str> = out.split("|||").collect();
+            let last_wake = parts.first().unwrap_or(&"").trim();
+            let timers = parts.get(1).unwrap_or(&"").trim();
+            let active_timer = !timers.is_empty() && !timers.to_lowercase().contains("no active wake timers");
+            RawHardwareTestResult {
+                id: "sleep_doctor".into(),
+                name: "Sleep Doctor (Wake & Overnight Drain)".into(),
+                category: "Power & Battery".into(),
+                status: if active_timer { "warning" } else { "pass" }.into(),
+                summary: if active_timer {
+                    "Active wake timers detected — inspect wake devices/timers so laptop does not wake in bag".into()
+                } else if last_wake.is_empty() {
+                    "Sleep wake query unavailable or preview mode — run powercfg /sleepstudy for multi-night comparison".into()
+                } else {
+                    format!("Last wake source checked: {}", last_wake.lines().take(3).collect::<Vec<_>>().join(" / "))
+                },
+                details: "Reads powercfg /lastwake, /waketimers, and /requests silently to pinpoint overnight drain causes.".into(),
+                metrics: vec![format!("Wake Timers Active: {}", if active_timer { "Yes" } else { "No" })],
+                duration_ms: t0.elapsed().as_millis() as u64,
+            }
+        }
+        "bitlocker_guard" => {
+            let t0 = Instant::now();
+            #[cfg(target_os = "windows")]
+            let out = run_ps("manage-bde -protectors -get C: 2>$null | Out-String").unwrap_or_default();
+            #[cfg(not(target_os = "windows"))]
+            let out = String::new();
+            let lower = out.to_lowercase();
+            let has_recovery = lower.contains("numerical password");
+            let tpm_only = lower.contains("tpm") && !has_recovery;
+            RawHardwareTestResult {
+                id: "bitlocker_guard".into(),
+                name: "BitLocker Recovery Key Guard".into(),
+                category: "OS, Security & Software".into(),
+                status: if tpm_only { "warning" } else if has_recovery { "pass" } else { "na" }.into(),
+                summary: if has_recovery {
+                    "BitLocker Numerical Password recovery key protector is present — back up the 48-digit key before BIOS or partition edits".into()
+                } else if tpm_only {
+                    "BitLocker uses TPM without a visible Numerical Password recovery protector — save your recovery key before updating BIOS".into()
+                } else {
+                    "BitLocker protectors not detected or drive unencrypted (elevation may be needed on C:)".into()
+                },
+                details: "Dell and Windows Update BIOS flashes do not pause BitLocker automatically; confirm your recovery key first.".into(),
+                metrics: vec![format!("Numerical Key Protector: {}", if has_recovery { "Present" } else { "Not detected" })],
+                duration_ms: t0.elapsed().as_millis() as u64,
+            }
+        }
+        "vulnerable_driver_check" => {
+            let t0 = Instant::now();
+            #[cfg(target_os = "windows")]
+            let out = run_ps("Get-Service -Name '*WinRing0*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name").unwrap_or_default();
+            #[cfg(not(target_os = "windows"))]
+            let out = String::new();
+            let found_winring = !out.trim().is_empty();
+            RawHardwareTestResult {
+                id: "vulnerable_driver_check".into(),
+                name: "Vulnerable Kernel Driver Check (WinRing0)".into(),
+                category: "OS, Security & Software".into(),
+                status: if found_winring { "warning" } else { "pass" }.into(),
+                summary: if found_winring {
+                    format!("Vulnerable WinRing0 driver service present ({}) — Microsoft Defender blocks WinRing0; remove legacy monitoring apps or install PawnIO optionally", out.trim())
+                } else {
+                    "No WinRing0 driver detected — Probiq never ships WinRing0 (optional PawnIO recommended if deep sensors are needed)".into()
+                },
+                details: "Checks for Microsoft Defender-blocked WinRing0 kernel drivers without shipping any vulnerable driver.".into(),
+                metrics: vec![format!("WinRing0 Present: {}", if found_winring { "Yes (Warning)" } else { "No" })],
+                duration_ms: t0.elapsed().as_millis() as u64,
+            }
+        }
         other => return Err(format!("Unknown hardware test ID: {}", other)),
     };
     Ok(finalize_result(raw))
@@ -5533,5 +5672,35 @@ mod tests {
         assert_ne!(na_res.confidence, "verified");
         let json = serde_json::to_string(&na_res).expect("serialise na result");
         assert!(json.contains("\"confidence\":\"not_checked\""));
+    }
+
+    #[test]
+    fn sleep_parser_ignores_unavailable_s3_section() {
+        let sample = "\
+The following sleep states are available on this system:
+    Standby (S0 Low Power Idle) Network Connected
+The following sleep states are not available on this system:
+    Standby (S3)
+        The system firmware does not support this standby state.
+";
+        let (has_s3, has_s0_net) = parse_powercfg_available_sleep(sample);
+        assert!(!has_s3, "S3 under unavailable must NOT report S3 supported");
+        assert!(has_s0_net);
+
+        let older = "\
+The following sleep states are available on this system:
+    Standby (S3)
+";
+        let (s3_old, s0_old) = parse_powercfg_available_sleep(older);
+        assert!(s3_old);
+        assert!(!s0_old);
+    }
+
+    #[test]
+    fn secure_boot_2023_cert_parser_detects_2023_ca() {
+        assert_eq!(parse_secure_boot_2023_status("Windows UEFI CA 2023").0, "pass");
+        let (st, msg) = parse_secure_boot_2023_status("missing_2023");
+        assert_eq!(st, "warning");
+        assert!(msg.contains("19 Oct 2026"));
     }
 }

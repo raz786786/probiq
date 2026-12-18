@@ -3,6 +3,9 @@ import type { RepairCurrency } from "../data/plainEnglishGuides";
 export type AppLanguage = "en" | "ur" | "ar" | "es" | "fr" | "de" | "tr" | "hi";
 export type DateFormatOption = "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
 export type TempUnit = "C" | "F";
+export type DetailLevel = "simple" | "expert";
+export type TextSizeOption = "normal" | "large" | "xlarge";
+export type ThemeMode = "dark" | "light" | "high-contrast";
 
 export interface AppPreferences {
   language: AppLanguage;
@@ -10,6 +13,9 @@ export interface AppPreferences {
   dateFormat: DateFormatOption;
   tempUnit: TempUnit;
   currency: RepairCurrency;
+  detailLevel: DetailLevel;
+  textSize: TextSizeOption;
+  spokenProgress: boolean;
 }
 
 export interface LanguageOption {
@@ -51,6 +57,9 @@ export const DEFAULT_PREFS: AppPreferences = {
   dateFormat: "DD/MM/YYYY",
   tempUnit: "C",
   currency: "USD",
+  detailLevel: "simple",
+  textSize: "normal",
+  spokenProgress: false,
 };
 
 export function loadAppPreferences(): AppPreferences {
@@ -77,6 +86,12 @@ export function loadAppPreferences(): AppPreferences {
         parsed.currency === "INR"
           ? parsed.currency
           : "USD",
+      detailLevel: parsed.detailLevel === "expert" ? "expert" : "simple",
+      textSize:
+        parsed.textSize === "large" || parsed.textSize === "xlarge"
+          ? parsed.textSize
+          : "normal",
+      spokenProgress: Boolean(parsed.spokenProgress),
     };
   } catch {
     return DEFAULT_PREFS;
@@ -125,8 +140,11 @@ export function formatAppDate(iso: string | null | undefined, dateFormat: DateFo
 }
 
 export type TranslationKey =
+  | "menu.home"
   | "menu.dashboard"
   | "menu.dashboardSub"
+  | "menu.allTools"
+  | "menu.allToolsSub"
   | "menu.diagnose"
   | "menu.diagnoseSub"
   | "menu.monitor"
@@ -164,8 +182,11 @@ export type TranslationKey =
   | "settings.currency";
 
 const EN: Record<TranslationKey, string> = {
-  "menu.dashboard": "Dashboard",
-  "menu.dashboardSub": "Start here",
+  "menu.home": "Home",
+  "menu.dashboard": "Home",
+  "menu.dashboardSub": "12 modules & search",
+  "menu.allTools": "All tools",
+  "menu.allToolsSub": "Browse & run every tool",
   "menu.diagnose": "Diagnose",
   "menu.diagnoseSub": "Find the problem",
   "menu.monitor": "Monitor",
@@ -206,8 +227,11 @@ const EN: Record<TranslationKey, string> = {
 const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>> = {
   en: EN,
   ur: {
-    "menu.dashboard": "ڈیش بورڈ",
-    "menu.dashboardSub": "یہاں سے شروع کریں",
+    "menu.home": "ہوم",
+    "menu.dashboard": "ہوم",
+    "menu.dashboardSub": "12 ماڈیولز اور تلاش",
+    "menu.allTools": "تمام ٹولز",
+    "menu.allToolsSub": "ہر ٹول دیکھیں اور چلائیں",
     "menu.diagnose": "تشخیص",
     "menu.diagnoseSub": "مسئلہ تلاش کریں",
     "menu.monitor": "نگرانی",
@@ -245,8 +269,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "settings.currency": "مرمت کے اخراجات کی کرنسی",
   },
   ar: {
-    "menu.dashboard": "لوحة التحكم",
-    "menu.dashboardSub": "ابدأ هنا",
+    "menu.home": "الرئيسية",
+    "menu.dashboard": "الرئيسية",
+    "menu.dashboardSub": "12 وحدة والبحث",
+    "menu.allTools": "كل الأدوات",
+    "menu.allToolsSub": "تصفح وشغّل كل أداة",
     "menu.diagnose": "التشخيص",
     "menu.diagnoseSub": "اكتشف المشكلة",
     "menu.monitor": "المراقبة",
@@ -284,8 +311,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "settings.currency": "عملة تكلفة الإصلاح",
   },
   es: {
-    "menu.dashboard": "Panel",
-    "menu.dashboardSub": "Empieza aquí",
+    "menu.home": "Inicio",
+    "menu.dashboard": "Inicio",
+    "menu.dashboardSub": "12 módulos y búsqueda",
+    "menu.allTools": "Todas las herramientas",
+    "menu.allToolsSub": "Explorar y ejecutar",
     "menu.diagnose": "Diagnosticar",
     "menu.diagnoseSub": "Buscar el problema",
     "menu.monitor": "Monitor",
@@ -305,8 +335,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "reports.buyerExtraTitle": "Extra opcional — herramientas de compra (no es el núcleo)",
   },
   fr: {
-    "menu.dashboard": "Tableau de bord",
-    "menu.dashboardSub": "Commencer ici",
+    "menu.home": "Accueil",
+    "menu.dashboard": "Accueil",
+    "menu.dashboardSub": "12 modules et recherche",
+    "menu.allTools": "Tous les outils",
+    "menu.allToolsSub": "Parcourir et exécuter",
     "menu.diagnose": "Diagnostiquer",
     "menu.diagnoseSub": "Trouver la panne",
     "menu.monitor": "Moniteur",
@@ -326,8 +359,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "reports.buyerExtraTitle": "Optionnel — outils acheteur (hors cœur métier)",
   },
   de: {
-    "menu.dashboard": "Übersicht",
-    "menu.dashboardSub": "Hier starten",
+    "menu.home": "Start",
+    "menu.dashboard": "Start",
+    "menu.dashboardSub": "12 Module & Suche",
+    "menu.allTools": "Alle Werkzeuge",
+    "menu.allToolsSub": "Durchsuchen & starten",
     "menu.diagnose": "Diagnose",
     "menu.diagnoseSub": "Problem finden",
     "menu.monitor": "Monitor",
@@ -347,8 +383,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "reports.buyerExtraTitle": "Optionales Extra — Käufer-Tools (nicht der Kern)",
   },
   tr: {
-    "menu.dashboard": "Pano",
-    "menu.dashboardSub": "Buradan başla",
+    "menu.home": "Ana sayfa",
+    "menu.dashboard": "Ana sayfa",
+    "menu.dashboardSub": "12 modül ve arama",
+    "menu.allTools": "Tüm araçlar",
+    "menu.allToolsSub": "Ara ve çalıştır",
     "menu.diagnose": "Tanıla",
     "menu.diagnoseSub": "Sorunu bul",
     "menu.monitor": "İzle",
@@ -368,8 +407,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "reports.buyerExtraTitle": "İsteğe bağlı ek — alıcı araçları (ana özellik değil)",
   },
   hi: {
-    "menu.dashboard": "डैशबोर्ड",
-    "menu.dashboardSub": "यहाँ से शुरू करें",
+    "menu.home": "होम",
+    "menu.dashboard": "होम",
+    "menu.dashboardSub": "12 मॉड्यूल और खोज",
+    "menu.allTools": "सभी टूल",
+    "menu.allToolsSub": "हर टूल खोजें और चलाएँ",
     "menu.diagnose": "जाँच (Diagnose)",
     "menu.diagnoseSub": "समस्या खोजें",
     "menu.monitor": "मॉनिटर",

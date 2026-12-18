@@ -13,6 +13,12 @@ import { LANGUAGES, formatTemp, isRtlLanguage, t } from "../src/i18n/translation
 import { PROBLEM_GROUPS, classifyHonestLabel, getProblemGroupForTest } from "../src/data/problemGroups.ts";
 import { BUYER_MODE_STEPS, computeBuyerModeVerdict } from "../src/data/buyerModeSteps.ts";
 import {
+  EXCLUDED_ON_PURPOSE,
+  PROBIQ_MODULES,
+  PROBIQ_TOOLS,
+  searchProbiqTools,
+} from "../src/data/probiqTools.ts";
+import {
   classifyFanAcoustic,
   classifySpeakerDistortion,
   computeBatteryTruthHealth,
@@ -232,5 +238,41 @@ describe("Probiq frontend domain logic", () => {
 
     assert.equal(computeBatteryTruthHealth(40000, 50000), 80.0);
     assert.equal(computeBatteryTruthHealth(34200, 48000), 71.3);
+  });
+
+  it("exposes 12 Probiq 3.0 modules, symptom/problem search, and zero excluded bloatware", () => {
+    assert.equal(PROBIQ_MODULES.length, 12);
+    assert.ok(PROBIQ_TOOLS.length >= 20);
+    assert.ok(EXCLUDED_ON_PURPOSE.length >= 4);
+
+    assert.ok(searchProbiqTools("no sound").length >= 1);
+    assert.ok(searchProbiqTools("battery").some((item) => item.id === "battery_truth"));
+    assert.ok(searchProbiqTools("BD PROCHOT").length >= 1);
+    assert.ok(searchProbiqTools("BitLocker").some((item) => item.id === "bitlocker_guard"));
+    assert.ok(
+      searchProbiqTools("Secure Boot 2023").some((item) => item.id === "secure_boot_certificate_check")
+    );
+
+    const forbidden = ["registry cleaner", "ram booster", "driver updater", "disable defender"];
+    for (const tool of PROBIQ_TOOLS) {
+      const hay = `${tool.id} ${tool.name}`.toLowerCase();
+      for (const word of forbidden) {
+        assert.equal(
+          hay.includes(word),
+          false,
+          `Tool ${tool.id} (${tool.name}) must not ship excluded tool pattern '${word}'`
+        );
+      }
+    }
+
+    // 5-menu translations exist across RTL languages (Urdu & Arabic)
+    for (const lang of ["ur", "ar"] as const) {
+      assert.equal(isRtlLanguage(lang), true);
+      assert.notEqual(t(lang, "menu.home"), "Home");
+      assert.notEqual(t(lang, "menu.allTools"), "All tools");
+      assert.notEqual(t(lang, "menu.problems"), "Problems");
+      assert.notEqual(t(lang, "menu.reports"), "Reports");
+      assert.notEqual(t(lang, "menu.settings"), "Settings");
+    }
   });
 });
