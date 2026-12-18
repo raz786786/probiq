@@ -4,6 +4,7 @@ version = "3.0.0"
 description = "Cross-platform hardware diagnostics, live telemetry, and laptop testing suite"
 authors = ["Probiq"]
 edition = "2021"
+license = "MIT"
 
 [lib]
 name = "probiq_lib"
