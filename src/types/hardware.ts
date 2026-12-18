@@ -424,3 +424,42 @@ export interface AutoHardwareTestResult {
   confidence?: ConfidenceLevel;
   confidence_note?: string;
 }
+
+export type ToolkitStatus = "pass" | "warn" | "fail" | "info" | "na";
+
+export interface ToolkitResult {
+  id: string;
+  status: ToolkitStatus;
+  summary: string;
+  explanation: string;
+  columns: string[];
+  rows: string[][];
+  raw: string;
+  undo_id: string | null;
+  needs_admin: boolean;
+  duration_ms: number;
+}
+
+export interface ToolPlan {
+  token: string;
+  id: string;
+  preview: string[];
+  confirm_phrase: string;
+  blocked_reason: string | null;
+}
+
+export interface UndoEntry {
+  undo_id: string;
+  tool_id: string;
+  created: string;
+  description: string;
+  kind: string;
+  data: unknown;
+  reverted: boolean;
+}
+
+export interface ElevationStatus {
+  elevated: boolean;
+  os: string;
+  note: string;
+}

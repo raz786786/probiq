@@ -15,7 +15,15 @@ use crate::platform;
 use crate::report;
 use crate::report_seal::{self, ReportVerificationResult, SignedReportSeal};
 use crate::scan_history::{self, LegacyHistoryEntry, ScanDeltaSummary, ScanHistoryEntry};
+use crate::toolkit::{
+    self,
+    elevation::ElevationStatus,
+    plans::{PlanStore, ToolPlan},
+    undo::UndoEntry,
+    ToolkitResult,
+};
 use crate::utilities;
+use std::collections::HashMap;
 use tauri::State;
 
 #[tauri::command]
@@ -391,4 +399,60 @@ pub fn launch_builtin_diag(tool: String) -> Result<String, String> {
         let _ = tool;
         Err("Windows msinfo32/mdsched launcher is only available on Windows".into())
     }
+}
+
+#[tauri::command]
+pub async fn run_toolkit_tool(
+    id: String,
+    params: HashMap<String, String>,
+    plan_token: Option<String>,
+    confirm: Option<String>,
+    plans: State<'_, PlanStore>,
+) -> Result<ToolkitResult, String> {
+    let store = plans.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        toolkit::run_tool(&id, &params, plan_token, confirm, &store)
+    })
+    .await
+    .map_err(|e| format!("Toolkit tool execution failed: {}", e))
+}
+
+#[tauri::command]
+pub async fn plan_toolkit_tool(
+    id: String,
+    params: HashMap<String, String>,
+    plans: State<'_, PlanStore>,
+) -> Result<ToolPlan, String> {
+    let store = plans.inner().clone();
+    tokio::task::spawn_blocking(move || toolkit::plan_tool(&id, &params, &store))
+        .await
+        .map_err(|e| format!("Toolkit plan failed: {}", e))
+}
+
+#[tauri::command]
+pub async fn list_undo_log() -> Result<Vec<UndoEntry>, String> {
+    tokio::task::spawn_blocking(toolkit::undo::list_undo_log)
+        .await
+        .map_err(|e| format!("Failed to read undo log: {}", e))
+}
+
+#[tauri::command]
+pub async fn undo_toolkit_change(undo_id: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || toolkit::undo::revert_undo_entry(&undo_id))
+        .await
+        .map_err(|e| format!("Undo task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn get_elevation_status() -> Result<ElevationStatus, String> {
+    tokio::task::spawn_blocking(toolkit::elevation::get_elevation_status)
+        .await
+        .map_err(|e| format!("Elevation status check failed: {}", e))
+}
+
+#[tauri::command]
+pub async fn relaunch_as_admin() -> Result<String, String> {
+    tokio::task::spawn_blocking(toolkit::elevation::relaunch_as_admin)
+        .await
+        .map_err(|e| format!("Elevation relaunch failed: {}", e))?
 }

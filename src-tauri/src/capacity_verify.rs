@@ -27,7 +27,7 @@ pub fn is_same_physical_disk(target_disk: Option<u32>, sys_disk: Option<u32>) ->
 }
 
 #[cfg(target_os = "windows")]
-fn windows_disk_number_for_drive(drive_letter: char) -> Option<u32> {
+pub fn windows_disk_number_for_drive(drive_letter: char) -> Option<u32> {
     use std::os::windows::process::CommandExt;
     let cmd = format!(
         "(Get-Partition -DriveLetter '{}' -ErrorAction SilentlyContinue).DiskNumber",

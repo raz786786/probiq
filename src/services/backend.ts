@@ -11,6 +11,7 @@ import type {
   ConnectivityProbeResult,
   CoreTempSpread,
   DiagnosticsReport,
+  ElevationStatus,
   ExportReportResult,
   LaptopReport,
   LiveTelemetry,
@@ -27,6 +28,9 @@ import type {
   SystemIdentity,
   SystemOverview,
   ThermalBurstResult,
+  ToolPlan,
+  ToolkitResult,
+  UndoEntry,
   UtilityItem,
   UtilityRunResult,
 } from "../types/hardware";
@@ -767,4 +771,83 @@ export async function runSustainedStressProfile(profile: string): Promise<Sustai
     };
   }
   return invoke<SustainedStressResult>("run_sustained_stress_cmd", { profile });
+}
+
+// ── Probiq 4.0 Universal Toolkit ──────────────────────────────────────────────
+
+export async function runToolkitTool(
+  id: string,
+  params: Record<string, string>,
+  planToken?: string | null,
+  confirm?: string | null
+): Promise<ToolkitResult> {
+  if (!isTauriRuntime()) {
+    return {
+      id,
+      status: "info",
+      summary: "Preview mode — run the desktop app for real results",
+      explanation: `Browser preview mode does not execute OS hardware/system actions for '${id}'. Launch the desktop app (or run 'npm run tauri dev') for live results.`,
+      columns: ["Tool ID", "Mode"],
+      rows: [[id, "Browser Preview Stub"]],
+      raw: "",
+      undo_id: null,
+      needs_admin: false,
+      duration_ms: 4,
+    };
+  }
+  return invoke<ToolkitResult>("run_toolkit_tool", {
+    id,
+    params,
+    planToken: planToken ?? null,
+    confirm: confirm ?? null,
+  });
+}
+
+export async function planToolkitTool(
+  id: string,
+  params: Record<string, string>
+): Promise<ToolPlan> {
+  if (!isTauriRuntime()) {
+    return {
+      token: "preview-plan-token",
+      id,
+      preview: [
+        `Preview mode plan for '${id}'`,
+        "Desktop app checks OS disk/partition safety rules before running.",
+      ],
+      confirm_phrase: `CONFIRM ${id.toUpperCase()}`,
+      blocked_reason: null,
+    };
+  }
+  return invoke<ToolPlan>("plan_toolkit_tool", { id, params });
+}
+
+export async function listUndoLog(): Promise<UndoEntry[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<UndoEntry[]>("list_undo_log");
+}
+
+export async function undoToolkitChange(undoId: string): Promise<string> {
+  if (!isTauriRuntime()) {
+    return "Preview mode — undo requires desktop app.";
+  }
+  return invoke<string>("undo_toolkit_change", { undoId });
+}
+
+export async function getElevationStatus(): Promise<ElevationStatus> {
+  if (!isTauriRuntime()) {
+    return {
+      elevated: false,
+      os: "windows",
+      note: "Browser preview mode — desktop administrator elevation unavailable.",
+    };
+  }
+  return invoke<ElevationStatus>("get_elevation_status");
+}
+
+export async function relaunchAsAdmin(): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Restart as administrator is only available inside the desktop app.");
+  }
+  return invoke<string>("relaunch_as_admin");
 }

@@ -11,14 +11,17 @@ mod platform;
 mod report;
 mod report_seal;
 mod scan_history;
+mod toolkit;
 mod utilities;
 
 use benchmarks::StressState;
+use toolkit::plans::PlanStore;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(StressState::default())
+        .manage(PlanStore::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
@@ -69,6 +72,12 @@ pub fn run() {
             commands::run_counterfeit_ssd_audit,
             commands::run_all_hardware_tests,
             commands::launch_builtin_diag,
+            commands::run_toolkit_tool,
+            commands::plan_toolkit_tool,
+            commands::list_undo_log,
+            commands::undo_toolkit_change,
+            commands::get_elevation_status,
+            commands::relaunch_as_admin,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Probiq");
