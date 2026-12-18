@@ -1,10 +1,10 @@
-# Probiq v2.3.0 — Know What's Inside (Product Structure & Working Reference)
+# Probiq v2.5.0 — Know What's Inside (Complete App Structure & Working Reference)
 
-**Probiq** (*Probe + IQ*, formerly DekCheck / VitalEngine) is a cross-platform desktop hardware diagnostics, benchmarking, OS telemetry, and **71-Subsystem Automated Pre-Purchase & Pre-Repair Laptop Test Lab** (plus **12 Guided Physical Checks**) built with **Rust (Tauri v2)** and **React 19 + TypeScript + Tailwind CSS v4** for **Windows, Linux, and macOS**.
+**Probiq** (*Probe + IQ*, formerly DekCheck / VitalEngine) is a cross-platform desktop **problem-identification, hardware diagnostic, trust-verification, and benchmarking application** built with **Rust (Tauri v2)** and **React 19 + TypeScript + Tailwind CSS v4** for **Windows, macOS, and Linux**.
 
-- **Zero Localhost Runtime Dependency:** Release builds (`cargo build --release`) embed the compiled Vite frontend (`dist/`) directly inside the standalone desktop binary via Tauri v2 (`custom-protocol`).
-- **Silent Windows Subprocess Execution:** Windows OS/WMI/PowerShell probes run with hidden window flags (`CREATE_NO_WINDOW`) in `src-tauri/src/platform.rs` so no console windows pop up during scans.
-- **Persistent Last-Run State & Theme:** The last Hardware Lab run, Benchmark run, wipe checklist, warranty API keys, and Dark/Light theme preference (`probiq_theme`) persist locally on the user's device.
+- **Desktop-Only & Zero Localhost Dependency:** Release builds (`cargo build --release`) bundle the compiled Vite UI (`dist/`) inside the single native executable via Tauri v2 `custom-protocol`.
+- **Silent Windows Subprocesses:** Windows PowerShell / `dsregcmd` / WMI commands run hidden (`CREATE_NO_WINDOW`) so no console windows flash on screen.
+- **Privacy & Local-First Storage:** Scans, photos, API keys, and Ed25519 signing keys stay locally on the device (`keyring` OS credential store + AES-256-GCM encrypted SQLite + `localStorage`). Nothing uploads serial numbers or results without explicit user action.
 
 ---
 
@@ -12,143 +12,166 @@
 
 ```mermaid
 flowchart LR
-  UI["React 19 UI (5-Menu Shell + Dark/Light Theme)"]
-  Probes["Browser Probes (WebGL2/VRAM, WebAudio, rAF, MediaDevices)"]
-  Price["Price Finder (src/services/priceFinder.ts -> Live Marketplace URLs)"]
-  Store["localStorage (probiq_theme, last run, wipe checklist, warranty keys)"]
+  UI["React 19 Desktop UI (6 Menus · 8 Languages + RTL · Dark/Light Theme)"]
+  Probes["Browser Hardware Probes (WebGL2/VRAM, WebAudio, rAF, MediaDevices)"]
+  Store["localStorage (Prefs, Alerts, Last Run, Warranty Keys)"]
   IPC["Tauri v2 IPC Bridge (src/services/backend.ts -> commands.rs)"]
-  RustCore["Native Rust Modules (hardware_tests, benchmarks, platform, diagnostics, utilities, network, ai, report)"]
-  OS["Host OS / Hardware (sysinfo, starship-battery, rayon, Win32 CIM/EventLog, sysfs, system_profiler)"]
-  Out["Exports (HTML Certificate, JSON, CSV, AppData History)"]
+  RustCore["Native Rust Modules (hardware_tests, benchmarks, report_seal, lock_audit, capacity_verify, scan_history, diagnostics, utilities, network, ai, report)"]
+  Keyring["OS Credential Store (Windows CredMgr / macOS Keychain / Linux Secret Service)"]
+  EncDB["Encrypted Timeline (scan_history.sqlite.enc via rusqlite + AES-256-GCM)"]
+  OS["Host OS & Sensors (sysinfo, starship-battery, rayon, dsregcmd/CIM/EventLog, sysfs, system_profiler)"]
+  Out["Signed Offline Outputs (HTML/PDF w/ QR SVG, Signed JSON, CSV)"]
 
   UI --> Probes
-  UI --> Price
   UI <--> Store
   UI <--> IPC
   IPC <--> RustCore
+  RustCore <--> Keyring
+  RustCore <--> EncDB
   RustCore <--> OS
   RustCore --> Out
 ```
 
 ---
 
-## 2. Project Structure (`v2.3.0`)
+## 2. Complete Repository File Structure (`v2.5.0`)
 
 ```text
 Dekcheck HardwareDiagnostic Tool/
-├── package.json                          # Frontend scripts & dependencies
-├── tsconfig.json / vite.config.ts        # TypeScript & Vite build config
-├── DESIGN.md / SECURITY_AUDIT.md         # Design & security documentation
-├── PRODUCT_DOCUMENTATION.md              # This file
+├── .gitignore
+├── DESIGN.md                             # UI design notes
+├── SECURITY_AUDIT.md                     # Security audit report
+├── PRODUCT_DOCUMENTATION.md              # This complete structure & working reference
+├── README.md                             # Project overview
+├── package.json / package-lock.json      # Node/Vite scripts & dependencies
+├── tsconfig.json / vite.config.ts        # TypeScript & Vite build configuration
+├── index.html                            # Vite HTML shell
+├── LICENSE
+│
 ├── tests/
-│   └── probiq.test.ts                    # Frontend unit test suite (9 passing tests)
+│   └── probiq.test.ts                    # Frontend domain unit tests (12 passing tests)
+│
 ├── src/                                  # React 19 + TypeScript Frontend
-│   ├── App.tsx                           # 5-menu shell, Dark/Light theme toggle, Ctrl+K Quick Jump
-│   ├── index.css                         # Dark black (#050607) & Light white (#ffffff) CSS tokens
-│   ├── main.tsx                          # React entry point
-│   ├── types/hardware.ts                 # Shared TypeScript interfaces for IPC & UI
-│   ├── components/
-│   │   ├── HomeHub.tsx                   # "Home" menu: detected laptop specs + live telemetry toggle
-│   │   ├── Dashboard.tsx                 # Live CPU/RAM charts, storage, battery & thermal overview
-│   │   ├── LaptopTestLab.tsx             # "Check" -> 71 automated tests, 12 guided checks, Shop Mode
-│   │   ├── Benchmarks.tsx                # "Check" -> CPU/RAM/Storage/GPU stress + 95°C watchdog
-│   │   ├── Diagnostics.tsx               # "Check" -> Health score, event logs & deductions
-│   │   ├── Utilities.tsx                 # "Check" -> OS-filtered maintenance & cleanup tools
-│   │   ├── NetworkSuite.tsx              # "Check" -> Speed, ping, DNS & port diagnostics
-│   │   ├── AiAssistant.tsx               # "Check" -> Offline/local diagnostic advisor
-│   │   ├── BuyerHub.tsx                  # "Buyer" menu: Price Finder + embedded BuyerToolkit
-│   │   ├── BuyerToolkit.tsx              # Listing verifier, counterfeit SSD check, wipe & ownership audit
-│   │   ├── CompareHub.tsx                # "Compare" menu: 12 curated model baselines & JSON copy
-│   │   ├── ShopHub.tsx                   # "Shop" menu: Live Warranty Lookup + Shop Mode + Settings
-│   │   ├── Settings.tsx                  # Theme, accent color, polling interval, Dell/HP warranty keys
-│   │   ├── StatusBadge.tsx               # Pass / Warning / Fail / N/A badge
-│   │   └── tests/                        # 12 guided physical checks + export modal
-│   │       ├── AudioTest.tsx             # Speaker frequency sweep (20 Hz–20 kHz)
-│   │       ├── BiometricsSensorsTest.tsx # Fingerprint / IR / ambient & motion sensors
-│   │       ├── DisplayTest.tsx           # 5% grey OLED uniformity, 3x3 grid, dead pixels
-│   │       ├── FanNoiseTest.tsx          # Side-by-side battery vs PD charger acoustic capture
-│   │       ├── HingeBatteryCheck.tsx     # Hinge stability & battery swell physical check
-│   │       ├── KeyboardTest.tsx          # Full key matrix & ghosting verification
-│   │       ├── LiquidDamageCheck.tsx     # Guided spill/corrosion inspection checklist
-│   │       ├── MicrophoneTest.tsx        # Mic recording & loopback clarity test
-│   │       ├── PortsTest.tsx             # Port-by-port physical & USB speed check
-│   │       ├── TouchpadTest.tsx          # Tracking, tap, multi-touch & click zones
-│   │       ├── TouchscreenTest.tsx       # Touchscreen & stylus dead-zone grid test
-│   │       ├── WebcamTest.tsx            # Live camera feed & resolution verification
-│   │       └── ReportModal.tsx           # Printable HTML / JSON / CSV report modal
-│   ├── services/
-│   │   ├── backend.ts                    # Tauri IPC wrapper (with browser preview fallback)
-│   │   ├── autoMediaProbes.ts            # Automated WebGL2/VRAM, display, mic & webcam probes
-│   │   ├── priceFinder.ts                # Query builder & live marketplace link generator
-│   │   └── warrantyApi.ts                # Dell live, HP code-complete (not proven live), Lenovo link-only
+│   ├── App.tsx                           # 6-menu desktop shell, Dark/Light toggle, RTL dir, Ctrl+K Quick Jump
+│   ├── index.css                         # Dark black (#050607) & Light white (#ffffff) CSS theme variables
+│   ├── main.tsx                          # React bootstrap
+│   ├── vite-env.d.ts
+│   ├── types/
+│   │   └── hardware.ts                   # Shared TypeScript IPC types & P0 Trust result contracts
+│   ├── i18n/
+│   │   └── translations.ts               # 8 languages (en, ur RTL, ar RTL, es, fr, de, tr, hi), °C/°F, date formats
 │   ├── data/
-│   │   ├── modelBaselines.ts             # 12 curated laptop baselines & known buyer traps
-│   │   ├── oemDiagnostics.ts             # OEM pre-boot diagnostics & support portal map
-│   │   └── plainEnglishGuides.ts         # Plain-English explanations & USD/PKR repair cost ranges
-│   └── utils/
-│       └── diagnosticsLogic.ts           # VRAM zone math, fan acoustic & speaker distortion classifiers
+│   │   ├── problemGroups.ts              # 10 symptom/problem groups & honest confidence classifier
+│   │   ├── buyerModeSteps.ts             # 11 ordered Buyer Mode steps, skip reasons & Buy/Negotiate/Pass logic
+│   │   ├── modelBaselines.ts             # 12 curated laptop reference baselines & known model traps
+│   │   ├── oemDiagnostics.ts             # Dell/HP/Lenovo/Apple pre-boot diagnostic guides & portals
+│   │   └── plainEnglishGuides.ts         # Non-technical explanations & 6-currency repair cost ranges
+│   ├── services/
+│   │   ├── backend.ts                    # Tauri IPC wrapper + browser preview fallbacks
+│   │   ├── autoMediaProbes.ts            # Automated WebGL2/VRAM, display refresh, webcam & acoustic loopback probes
+│   │   ├── priceFinder.ts                # Country/spec query builder & live marketplace link generator
+│   │   └── warrantyApi.ts                # Dell live API, HP code-complete (not proven live), Lenovo link-only
+│   ├── utils/
+│   │   └── diagnosticsLogic.ts           # VRAM sampling math, fan acoustics, speaker & battery truth calculations
+│   └── components/
+│       ├── HomeHub.tsx                   # Menu 1 (Dashboard): health score, worst problem, live OS/TPM/SecureBoot chips
+│       ├── Dashboard.tsx                 # Live CPU/RAM charts, storage, battery & thermal widget
+│       ├── LaptopTestLab.tsx             # Menu 2 (Diagnose): 71 automated tests (10 symptoms / 11 components) & Shop Mode
+│       ├── BatteryTruthPanel.tsx         # P0-8: Full÷Design mWh health, OS source, 30s log & swelling safety check
+│       ├── LockHistoryPanel.tsx          # P0-3: MDM/Autopilot, Computrace, Win11 eligibility, cycles & Serial Triple-Match
+│       ├── Benchmarks.tsx                # P0-5: CPU/RAM/SSD/GPU benchmarks + Sustained (20 min) 20-loop ≥97% stability
+│       ├── Utilities.tsx                 # Diagnose -> System: OS drivers, firmware & maintenance tools
+│       ├── NetworkSuite.tsx              # Diagnose -> Network: ping, port scan & throughput
+│       ├── AiAssistant.tsx               # Diagnose -> Diagnostic Advisor (offline + local/custom LLM)
+│       ├── MonitorHub.tsx                # Menu 3 (Monitor): session min/max/avg sensors, silent alert limits & timeline
+│       ├── ScanHistory.tsx               # P0-6: AES-256 encrypted per-device timeline & cross-profile retest delta
+│       ├── Diagnostics.tsx               # Backend OS diagnostic audit helper
+│       ├── ProblemsHub.tsx               # Menu 4 (Problems): worst-first problem queue, evidence, repair cost & Retest->Fixed
+│       ├── ReportsHub.tsx                # Menu 5 (Reports): SHA-256+Ed25519 QR seal, Verify screen & collapsed Buyer extra
+│       ├── BuyerMode.tsx                 # P0-2: 11-step guided buying wizard with local photo capture & mandatory skip reasons
+│       ├── BuyerHub.tsx                  # Price Finder UI + embedded BuyerToolkit
+│       ├── BuyerToolkit.tsx              # Listing spec verifier, counterfeit SSD check, wipe checklist & lock confirmations
+│       ├── Settings.tsx                  # Menu 6 (Settings): 8 languages (RTL), region/date, °C/°F, currency, theme, API keys
+│       ├── StatusBadge.tsx               # Accessible PASS/WARNING/FAIL/N/A text + color status badge
+│       ├── ComingSoon.tsx                # Feature placeholder helper
+│       └── tests/                        # 12 guided physical checks + capacity & export tools
+│           ├── AudioTest.tsx             # Speaker sweep (20 Hz–20 kHz) & distortion diagnosis
+│           ├── BiometricsSensorsTest.tsx # Fingerprint / IR camera / sensor check
+│           ├── CapacityVerifyTest.tsx    # P0-4: H2testw/F3-style full write+read check (blocks system drives)
+│           ├── DisplayTest.tsx           # Dead pixels, 5% grey OLED uniformity, 3×3 grid & bleed check
+│           ├── FanNoiseTest.tsx          # Side-by-side battery vs PD charger fan acoustic capture
+│           ├── HingeBatteryCheck.tsx     # Hinge stability & physical chassis check
+│           ├── KeyboardTest.tsx          # Full key matrix & chatter verification
+│           ├── LiquidDamageCheck.tsx     # Guided spill/corrosion inspection checklist
+│           ├── MicrophoneTest.tsx        # Microphone loopback clarity test
+│           ├── PortsTest.tsx             # Port-by-port USB/PD/display verification
+│           ├── TouchpadTest.tsx          # Multi-touch tracking, corners & click zones
+│           ├── TouchscreenTest.tsx       # Touchscreen & stylus dead-zone grid test
+│           ├── WebcamTest.tsx            # Live camera feed & frame check
+│           └── ReportModal.tsx           # Printable report modal
+│
 └── src-tauri/src/                        # Native Rust Backend (Tauri v2)
-    ├── main.rs / lib.rs                  # Tauri bootstrap & IPC command registration
-    ├── commands.rs                       # IPC command handlers exposed to frontend
-    ├── models.rs                         # Rust structs serialized across IPC
-    ├── platform.rs                       # OS-neutral helpers & silent Windows subprocess execution
-    ├── hardware_tests.rs                 # 71 automated hardware/firmware/security tests + Rust tests
-    ├── benchmarks.rs                     # Multi/single-core, RAM, storage & GPU stress + 95°C watchdog
-    ├── diagnostics.rs                    # System health scoring & event log inspection
-    ├── network.rs                        # Host-validated network probes
-    ├── utilities.rs                      # Cross-platform maintenance utilities
-    ├── report.rs                         # JSON / HTML / CSV exports & path-traversal checks
-    └── ai.rs                             # Local/offline diagnostic report generator
+    ├── main.rs / lib.rs                  # Tauri bootstrap & IPC command registry
+    ├── commands.rs                       # Async/sync Tauri IPC endpoints
+    ├── models.rs                         # Serde data models (including P0-7 confidence & seal metadata)
+    ├── platform.rs                       # Cross-platform sysinfo, battery & silent OS queries
+    ├── hardware_tests.rs                 # 71 automated probes + classify_confidence + extra stress/capacity IDs
+    ├── report_seal.rs                    # P0-1: Canonical JSON, SHA-256, Keyring Ed25519 signing, QR SVG & verifier
+    ├── report.rs                         # HTML/PDF/JSON/CSV renderer (strictly gates "certified" on full profile)
+    ├── lock_audit.rs                     # P0-3: dsregcmd MDM, Computrace, Win11 eligibility, cycles & Serial Triple-Match
+    ├── capacity_verify.rs                # P0-4: Non-system drive block, deterministic block write+read verification
+    ├── scan_history.rs                   # P0-6: AES-256-GCM + SQLite keyring-encrypted timeline & legacy migration
+    ├── benchmarks.rs                     # P0-5: CPU/RAM/SSD benchmarks, 95°C watchdog, Sustained 20-loop ≥97% stress
+    ├── diagnostics.rs                    # OS health score & event log inspection
+    ├── utilities.rs                      # Cross-platform OS maintenance utilities
+    ├── network.rs                        # Validated host ping, port scan & speed test
+    └── ai.rs                             # Local offline hardware advisor & endpoint validator
 ```
 
 ---
 
-## 3. How the App Works (5-Menu Workflow)
+## 3. How the App Works (6-Menu Core + P0 Trust Layer)
 
-### Navigation & Themes (`src/App.tsx`, `src/index.css`)
-Probiq groups every diagnostic, buyer, and shop tool under **5 plain-English menus**:
+### Desktop Navigation & Appearance (`src/App.tsx`, `src/index.css`)
+Probiq centers every screen around **identifying and proving laptop health problems**, organized into **6 main menus**:
 
-| Menu | Subtitle | What It Contains |
-| :--- | :--- | :--- |
-| **Home** | `Start here` | Detected hardware summary (`HomeHub.tsx`) + `Live telemetry` view (`Dashboard.tsx`) |
-| **Check** | `71 tests · 12 guided` | `71 Tests & 12 Guided` (`LaptopTestLab.tsx`), `Benchmarks & Stress`, `Health & Logs`, `OS Utilities`, `Network Suite`, `AI Advisor` |
-| **Buyer** | `Verify + find prices` | Live marketplace `Price Finder` (`BuyerHub.tsx`) + seller listing verifier, counterfeit SSD & ownership audit (`BuyerToolkit.tsx`) |
-| **Compare** | `Model baselines` | 12 curated model reference baselines, expected score/thermal/battery ranges & local JSON copy (`CompareHub.tsx`) |
-| **Shop** | `Warranty + settings` | Live Warranty Lookup, Shop Mode jump (`ShopHub.tsx`), theme/accent/polling & API key settings (`Settings.tsx`) |
-
-- **Dark black & Light white themes:** Defaults to Dark black (`#050607` / `#121518` with `#19d67c` Probiq Green). Switching to Light white (`#ffffff` / `#f4f6f5`) updates CSS variables immediately and persists via `localStorage` (`probiq_theme`).
-- **Quick Jump (`Ctrl+K`):** Opens the command palette to jump straight to any menu or `Check` sub-tool.
+| Menu | Subtitle | Primary File | What It Does |
+| :--- | :--- | :--- | :--- |
+| **Dashboard** | `Start here` | `HomeHub.tsx` | Answers *"Is this Windows laptop healthy?"* with a 0–100 score, plain verdict, live OS/TPM/Secure Boot chips, worst problem + `"Show me"`, and 4 action cards (`Run full diagnosis`, symptom quick-checks, `Monitor`, `Last report`). |
+| **Diagnose** | `Find the problem` | `LaptopTestLab.tsx` + sub-tabs | Runs 71 automated tests grouped by **10 symptoms** (`Won't turn on`, `Slow`, `Overheating`, `Battery dies fast`, `Screen`, `Sound`, `Keyboard & trackpad`, `Ports & USB`, `Network`, `Storage`) plus `Battery Truth`, `Locks & History`, `SSD Capacity Verify`, `Benchmarks & Sustained Stress`, `System`, `Network`, and `Diagnostic Advisor`. |
+| **Monitor** | `Watch it over time` | `MonitorHub.tsx` + `ScanHistory.tsx` | Tracks live CPU/GPU/RAM/battery/thermal sensors with session Min/Max/Avg, user-adjustable silent alert thresholds, Alert Log, and encrypted per-device scan trends. |
+| **Problems** | `What's wrong, in order` | `ProblemsHub.tsx` | Merges Hardware Lab failures/warnings and OS diagnostic events into one **Critical → Warning → Info** list with raw evidence, plain-English fixes, local-currency repair estimates, and **Retest this** (moving passing retests to **Fixed**). |
+| **Reports** | `Proof you can share` | `ReportsHub.tsx` + `report_seal.rs` | Displays SHA-256 + Ed25519 **offline seal** + QR SVG, Before/After retest delta, Audit Log, **Verify Report Integrity**, Live Warranty Lookup, curated baseline reference, PDF/HTML/Signed JSON/CSV exports, and one collapsed extra at the bottom for **Optional Buyer Tools**. |
+| **Settings** | `Language, region, theme` | `Settings.tsx` | Configures 8 languages (auto RTL for Urdu/Arabic), Region & Date format, Temperature unit (`°C`/`°F`), Repair currency (`USD`, `PKR`, `EUR`, `GBP`, `AED`, `INR`), Dark black (`#050607`) / Light white (`#ffffff`) theme, accent color, polling interval, and local Dell/HP warranty API keys. |
 
 ---
 
-### Menu Details
+### How the 8 P0 Trust Systems Work
 
-#### 1. Home (`HomeHub.tsx` + `Dashboard.tsx`)
-- Calls `getSystemOverview` and `collectSystemIdentity` over Tauri IPC to display CPU, RAM, total storage, GPUs, OS version, and BIOS serial number.
-- Provides 4 direct-action cards (**Check this laptop**, **Buying a used laptop?**, **Compare models**, **Shop & settings**) and a **Live telemetry** toggle for real-time CPU/RAM charts and thermal sensors.
-
-#### 2. Check (`LaptopTestLab.tsx` + Rust modules)
-- **71 Automated Tests (`src-tauri/src/hardware_tests.rs`):** Audits CPU, RAM, SMART/TBW endurance, SLC sustained-write cliff, counterfeit SSD bus/size mismatch, battery health & 10-second voltage sag, USB-C PD wattage, Wi-Fi 7/6E bands, Thunderbolt/USB4, BIOS/Computrace, and TPM attestation (3-state PCR7 `Bound` / `Not Bound` / `Unknown (N/A)`, Secure Boot, VBS, HVCI, Kernel DMA, and inferred Device Health Attestation).
-- **Plain-English Explanations & Repair Estimates (`src/data/plainEnglishGuides.ts`):** Every warning or failure shows what it means in plain English and an estimated repair cost range in **USD** or **PKR**.
-- **12 Guided Physical Checks (`src/components/tests/`):** Interactive display uniformity (5% grey + 3×3 grid), keyboard matrix, touchpad, touchscreen/stylus, speaker sweep (20 Hz–20 kHz), microphone loopback, webcam, per-port USB speed, fan noise (battery vs PD charger side by side), hinge & battery, liquid damage, and biometrics.
-- **Benchmarks & Stress (`src-tauri/src/benchmarks.rs`):** Multi-core, single-core, RAM, storage, and GPU stress tests protected by a Rust background thermal watchdog that auto-stops at 95°C (CPU or GPU).
-
-#### 3. Buyer (`BuyerHub.tsx` + `src/services/priceFinder.ts` + `BuyerToolkit.tsx`)
-- **Price Finder:** Prefills Model, CPU, GPU, and RAM from detected hardware (all editable), lets you choose a country (`Pakistan`, `US`, `UK`, `UAE`, `India`, `Canada`, `Germany`) and match mode (`Same CPU + GPU`, `Same model name`, or `Same CPU only`), and opens real marketplace search links (Daraz / OLX / Google for Pakistan; eBay sold listings & Google Shopping elsewhere) with no invented prices. Refuses to guess a model name if left blank.
-- **Listing Verifier & Audits:** Compares seller-advertised CPU, RAM, storage capacity/type, and GPU against real hardware; runs counterfeit SSD bus/capacity checks, clean-install wipe checklists, OEM pre-boot diagnostics launchers, and MDM/BitLocker/BIOS lock audits.
-
-#### 4. Compare (`CompareHub.tsx` + `src/data/modelBaselines.ts`)
-- Matches the laptop against **12 curated reference models** (`ThinkPad T480`, `T14`, `EliteBook`, `XPS`, etc.) showing expected CPU score bands, battery wear P10–P90, load temp P10–P90, OEM charger wattage, RAM/M.2/Wi-Fi upgradeability, known traps, and OEM service manuals.
-- Explicitly labelled as curated baselines (not measured crowd percentiles), with a local **Copy anonymised baseline JSON** button that never uploads data.
-
-#### 5. Shop (`ShopHub.tsx` + `src/services/warrantyApi.ts` + `Settings.tsx`)
-- **Live Warranty Lookup:** Uses BIOS serial + locally stored shop API keys (**Dell live**, **HP code complete — not yet proven live**, **Lenovo link-only**).
-- **Counter Shop Mode:** Links directly into `LaptopTestLab` Shop Mode for the 15 deal-breaker rapid checks, USD/PKR price deduction math, WhatsApp counter-offer summary copy, and CSV/HTML/JSON exports.
-- **Settings:** Theme toggle, accent color selector, telemetry polling interval, and local Dell/HP warranty key management + `Test HP connection`.
+1. **P0-7 Honest Labelling (`hardware_tests.rs`, `models.rs`, `LaptopTestLab.tsx`)**
+   - Every test result carries `confidence` (`verified`, `consistent`, `not_checked`, or `cannot_verify`) + `confidence_note`.
+   - `na`, `skipped`, and `pending` results serialize as `not_checked` (never `verified` or `PASS`). Presence proxies (`tpm_attestation_audit`, `npu_ai_pc_audit`, `bios_firmware_audit`) render `consistent`. Firmware temperatures append `"±~2 °C, firmware-reported"` and healthy SMART counters render `"SMART: no warning signs detected"`.
+2. **P0-1 Tamper-Evident Signed Report (`report_seal.rs`, `report.rs`, `ReportsHub.tsx`)**
+   - Canonicalizes report fields into deterministic JSON, hashes with SHA-256, signs with an Ed25519 device key stored in the OS credential store (`keyring`), and renders a scannable QR SVG (`PROBIQ|OFFLINE|...`).
+   - Quick scans display `"Quick scan report"` and contain zero `"certified"` wording (`full_profile_certified` is required for `"Certificate"`).
+   - **Verify a Report** recomputes the SHA-256 + Ed25519 signature locally and prints `"This report was changed after it was signed — do not trust it."` on even a 1-character edit.
+3. **P0-2 Buyer Mode (`buyerModeSteps.ts`, `BuyerMode.tsx`)**
+   - Lives inside the collapsed optional buyer section at the bottom of **Reports**. Guides buyers step-by-step through all **11 ordered checks** (Cold boot timer → Specs vs listing → Screen at 100% → Every key → Trackpad corners/click → Ports & charger → Webcam/mic/speakers/Wi-Fi/BT → Battery & swelling → SSD SMART → 5-min thermal stress & fans → Serial triple-match & locks), attaches local-only photos, requires a Skip reason, and computes `BUY` / `NEGOTIATE` / `PASS`.
+4. **P0-3 Lock & History Audit (`lock_audit.rs`, `LockHistoryPanel.tsx`)**
+   - Queries `dsregcmd /status` (Windows) or `profiles` (macOS) for MDM/Autopilot locks, reads Computrace status where exposed, evaluates Windows 11 eligibility (`Win10 support ended 14 Oct 2025`), checks BIOS release date & battery cycle count age (`0–5` new vs `80–400` refurbished-as-new), provides EC-chip BIOS password instructions (never PASS from a user answer), and performs 3-pair **Serial Triple-Match** (`Chassis Sticker = BIOS = OEM Portal`).
+5. **P0-8 Battery Truth (`BatteryTruthPanel.tsx`, `diagnosticsLogic.ts`)**
+   - Computes `Health % = Full ÷ Design` from design vs full-charge mWh, displays the host OS API source call next to each reading, logs 30 seconds of voltage/rate samples, carries the swelling disclaimer (*"Battery health % does not rule out swelling — a battery may report acceptable health while its pouch cells expand"*), triggers a red safety banner on any physical swelling sign (*"Stop use, do not charge, do not puncture — take it to a repair shop"*), and blocks a `BUY` verdict.
+6. **P0-4 Full-Write Storage Capacity Verification (`capacity_verify.rs`, `CapacityVerifyTest.tsx`)**
+   - Refuses system drives (`C:\`, `/`), requires explicit empty-drive confirmation, writes unique deterministic 64 KB blocks, reads every block back, flags `<90%` verified bytes as `"strong counterfeit indicator"`, and distinguishes `"Sampled check only — not proof of capacity."` from `"Capacity verified by full write+read on <date>"` (zero `"genuine"` claims).
+7. **P0-6 Encrypted Scan History & Retest Delta (`scan_history.rs`, `ScanHistory.tsx`)**
+   - Persists per-fingerprint scan timelines in `scan_history.sqlite.enc` encrypted via AES-256-GCM using a 32-byte key stored in OS `keyring`, migrates legacy `probiq_lab_history_v1` entries automatically without deleting them, and warns `"different profile from <date>"` if a retest uses a different test profile.
+8. **P0-5 Sustained Stress & 20-Loop Stability (`benchmarks.rs`, `Benchmarks.tsx`)**
+   - Adds `Sustained (20 min)`, `Quick (10 min)`, and `Overnight` profiles with per-core error counting (stopping and naming the failing core), a 95°C Rust safety watchdog, 20-loop FPS stability (`fpsLow / fpsHigh × 100 >= 97.0%`), Apple Silicon handling, and explicit disclosure that VRAM transfer errors are not detectable in software.
 
 ---
 
-## 4. Verified Test & Release Status (`v2.3.0`)
-- **Frontend (`npm test`):** 9/9 unit tests passing (`tests/probiq.test.ts`), `tsc --noEmit && vite build` passing.
-- **Rust Backend (`cargo test`):** 32/32 unit tests passing with 0 warnings; `cargo build --release` passing with 0 warnings.
-- **Repository (`raz786786/probiq`):** `master` at commit `7a09690`, tagged `v2.3.0`.
+## 4. Verified Build & Test Status (`v2.5.0`)
+
+- **Frontend (`npm test`):** **12/12** unit tests passing (`tests/probiq.test.ts`); `tsc --noEmit && vite build` passing.
+- **Rust Backend (`cargo test`):** **45/45** unit tests passing with **0 warnings**; `cargo build --release` passing with **0 warnings**.
+- **Repository (`raz786786/probiq`):** `master` at commit `e680d30`, tagged **`v2.5.0`**.
