@@ -23,6 +23,16 @@ import {
   undoToolkitChange,
 } from "../../services/backend";
 import type { ToolPlan, ToolkitResult, ToolkitStatus } from "../../types/hardware";
+import InteractiveMediaTool from "./InteractiveMediaTool";
+
+const INTERACTIVE_IDS = new Set([
+  "gradient_banding_test",
+  "motion_ghosting_test",
+  "speaker_sweep_test",
+  "mouse_click_test",
+  "gamepad_test",
+  "pen_pressure_test",
+]);
 
 interface ToolRunnerProps {
   tool: CatalogToolDef;
@@ -239,6 +249,8 @@ export default function ToolRunner({
       <div className="sr-only" aria-live="polite">
         {liveStatus}
       </div>
+
+      {INTERACTIVE_IDS.has(tool.id) && <InteractiveMediaTool toolId={tool.id} />}
 
       {/* Tool Header Card */}
       <div className="card p-5 space-y-4">
