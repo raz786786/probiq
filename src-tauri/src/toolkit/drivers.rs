@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::time::Instant;
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "driver_age_audit",
     "unsigned_drivers",

@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::Instant;
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "startup_apps",
     "startup_toggle",

@@ -41,12 +41,12 @@ pub struct SignedReportEnvelope {
 
 pub fn canonicalize_report_json(report: &LaptopReport) -> String {
     let app_version = if report.app_version.trim().is_empty() {
-        "3.0.0"
+        "4.0.0"
     } else {
         report.app_version.trim()
     };
     let profile_version = if report.profile_version.trim().is_empty() {
-        "v3.0"
+        "v4.0"
     } else {
         report.profile_version.trim()
     };
@@ -170,12 +170,12 @@ pub fn build_qr_svg(payload: &str) -> String {
 
 pub fn seal_report(report: &LaptopReport) -> SignedReportSeal {
     let app_version = if report.app_version.trim().is_empty() {
-        "3.0.0".to_string()
+        "4.0.0".to_string()
     } else {
         report.app_version.clone()
     };
     let profile_version = if report.profile_version.trim().is_empty() {
-        "v3.0".to_string()
+        "v4.0".to_string()
     } else {
         report.profile_version.clone()
     };
@@ -272,8 +272,8 @@ mod tests {
             report_id: "seal-001".into(),
             generated_at: "2026-12-18T00:00:00Z".into(),
             inspector_note: "Quick scan".into(),
-            app_version: "3.0.0".into(),
-            profile_version: "v3.0".into(),
+            app_version: "4.0.0".into(),
+            profile_version: "v4.0".into(),
             profile_name: "Quick scan".into(),
             duration_ms: 4200,
             conditions: "AC plugged, Balanced".into(),

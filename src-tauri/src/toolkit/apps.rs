@@ -6,6 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "winget_status",
     "installed_apps",

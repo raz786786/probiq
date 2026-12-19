@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "sfc_scannow",
     "dism_checkhealth",

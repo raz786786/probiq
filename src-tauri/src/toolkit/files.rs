@@ -7,6 +7,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "space_map",
     "large_files",

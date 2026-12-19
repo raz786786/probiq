@@ -8,6 +8,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Instant;
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "restore_points",
     "create_restore_point",

@@ -4,6 +4,7 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::time::Instant;
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "thermal_zones",
     "throttle_live",

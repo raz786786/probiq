@@ -21,7 +21,9 @@ pub mod thermals;
 pub mod undo;
 pub mod validate;
 
-use catalog::{get_catalog, get_tool, tool_supports_current_os, CatalogTool};
+use catalog::{get_tool, tool_supports_current_os, CatalogTool};
+#[cfg(test)]
+use catalog::get_catalog;
 use plans::{render_confirm_phrase, PlanStore, ToolPlan};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -91,6 +93,7 @@ pub fn needs_admin_result(id: &str, started: Instant) -> ToolkitResult {
     }
 }
 
+#[cfg(test)]
 pub fn known_ids() -> Vec<&'static str> {
     let mut ids = Vec::with_capacity(240);
     ids.extend_from_slice(system_info::KNOWN_IDS);
@@ -294,26 +297,9 @@ pub fn run_tool(
     }
 }
 
-pub fn param_or_default(tool: &CatalogTool, params: &HashMap<String, String>, key: &str) -> String {
-    params
-        .get(key)
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            tool.params
-                .iter()
-                .find(|p| p.key == key)
-                .and_then(|p| p.default.clone())
-        })
-        .unwrap_or_default()
-}
-
+#[cfg(test)]
 pub fn status_is_valid(status: &str) -> bool {
     matches!(status, "pass" | "warn" | "fail" | "info" | "na")
-}
-
-pub fn catalog_count() -> usize {
-    get_catalog().tools.len()
 }
 
 #[cfg(test)]

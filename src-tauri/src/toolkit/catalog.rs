@@ -15,12 +15,14 @@ pub struct CatalogParam {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
 pub struct CatalogSection {
     pub id: String,
     pub title: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
 pub struct CatalogModule {
     pub id: String,
     pub name: String,
@@ -30,6 +32,7 @@ pub struct CatalogModule {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
 pub struct CatalogTool {
     pub id: String,
     pub module: String,
@@ -50,6 +53,7 @@ pub struct CatalogTool {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
 pub struct Catalog {
     pub version: u32,
     pub modules: Vec<CatalogModule>,

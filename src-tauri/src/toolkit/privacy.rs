@@ -7,6 +7,7 @@ use crate::toolkit::{fail_result, make_result, na_result, validate, ToolkitResul
 use std::collections::HashMap;
 use std::time::Instant;
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "privacy_score",
     "apply_recommended",

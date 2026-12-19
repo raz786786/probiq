@@ -1,25 +1,24 @@
-# Probiq v3.0.0 — Know What's Inside
+# Probiq v4.0.0 — Universal Laptop Toolkit
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Release v3.0.0](https://img.shields.io/badge/Release-v3.0.0-blue.svg)](https://github.com/raz786786/probiq/releases/tag/v3.0.0)
+[![Release v4.0.0](https://img.shields.io/badge/Release-v4.0.0-blue.svg)](https://github.com/raz786786/probiq/releases/tag/v4.0.0)
 [![Built with Tauri v2 + Rust](https://img.shields.io/badge/Built%20with-Tauri%20v2%20%2B%20Rust-orange.svg)](https://tauri.app/)
 
-**Probiq** (*Probe + IQ*, formerly DekCheck / VitalEngine) is a cross-platform hardware diagnostics, benchmarking, pre-purchase buyer inspection, and system health suite built with **Rust (Tauri v2)** and **React 19 + TypeScript + Tailwind CSS** for **Windows, Linux, and macOS**.
+**Probiq** (*Probe + IQ*, formerly DekCheck / VitalEngine) is a cross-platform **Universal Laptop Toolkit** — component scanning, benchmarking, diagnostics, disk & partition management, privacy hardening, backup, rescue, and repair utilities — built with **Rust (Tauri v2)** and **React 19 + TypeScript + Tailwind CSS** for **Windows, Linux, and macOS**.
 
-Probiq v3.0.0 organizes **78 wired tools** (including **71 automated hardware/OS subsystem checks**, **12 guided physical checks**, benchmarks, live sensors, lock/ownership audits, and cryptographic report sealing) into **5 simple sidebar menus** and **12 unified modules**.
+Probiq v4.0.0 ships a single-source catalog (`src/data/toolkit/catalog.json`, embedded in Rust via `include_str!` and shared by the frontend) organizing **288 total tools** (**210 new toolkit tools + 78 hardware/diagnostic/buyer tools**) into **19 dedicated workspace modules**, a searchable **Launcher Dashboard**, pinned modules, recent tools, global **`Ctrl+K` Quick Jump**, and a 3-tier fail-closed safety model.
 
 ---
 
 ## Download Standalone Windows Packages (No Dependencies Needed)
 
-Download ready-to-run Windows binaries from **[GitHub Release v3.0.0](https://github.com/raz786786/probiq/releases/tag/v3.0.0)**:
+Download ready-to-run Windows binaries from **[GitHub Release v4.0.0](https://github.com/raz786786/probiq/releases/tag/v4.0.0)**:
 
 | Package | Best For | Details |
 | :--- | :--- | :--- |
-| **`probiq.exe`** (7.80 MB) | Portable USB / zero-install use | Copy & double-click on Windows 10/11 — embeds compiled `dist/` UI, bundled SQLite, and `rustls-tls` (no Python, Node.js, or Rust required). |
-| **`Probiq_3.0.0_x64-setup.exe`** (2.92 MB) | Sharing with end users (NSIS installer) | Standard Windows setup wizard; automatically downloads Microsoft Edge WebView2 only if missing on older Windows 10 machines. |
-| **`Probiq_3.0.0_x64_en-US.msi`** (3.80 MB) | Enterprise / standard MSI deployment | Windows Installer package for clean install/uninstall. |
-| **`probiq-portable-windows-x64.zip`** | Portable archive | Zipped portable Windows build. |
+| **`probiq.exe`** (8.55 MB) | Portable USB / zero-install use | Copy & double-click on Windows 10/11 — embeds compiled `dist/` UI, bundled SQLite, and `rustls-tls` (no Python, Node.js, or Rust required). |
+| **`Probiq_4.0.0_x64-setup.exe`** (3.15 MB) | Sharing with end users (NSIS installer) | Standard Windows setup wizard; automatically downloads Microsoft Edge WebView2 only if missing on older Windows 10 machines. |
+| **`Probiq_4.0.0_x64_en-US.msi`** (4.09 MB) | Enterprise / standard MSI deployment | Windows Installer package for clean install/uninstall. |
 
 > **Why `localhost refused to connect` never happens in Release builds:** `target/debug/probiq.exe` (`tauri dev`) connects to a live Vite dev server on `http://localhost:1420` for hot reload. The release `probiq.exe` embeds the entire built frontend directly inside the binary (`custom-protocol` / `frontendDist: "../dist"`) and runs completely offline.
 
@@ -27,73 +26,70 @@ Download ready-to-run Windows binaries from **[GitHub Release v3.0.0](https://gi
 
 ## Interface & Working Screenshots
 
-### 1. Home Launcher — 4 Ways to Find Any Tool (Dark Theme)
-Find problems immediately via plain-English symptom search, 8 symptom chips, an interactive SVG laptop part map (`Webcam`, `Screen`, `Ports`, `CPU & Fans`, `SSD / Disk`, `Keyboard`, `Battery`, `Trackpad`, `Wi-Fi`), or the 12 unified modules.
+### 1. Launcher Dashboard — 19 Workspace Modules & Interactive Parts Map
+Find any tool via plain-English search, symptom chips, the clickable/keyboard-focusable SVG laptop diagram (`Webcam`, `Screen`, `Ports`, `CPU & Fans`, `SSD / Disk`, `Keyboard`, `Battery`, `Trackpad`, `Wi-Fi`), Pinned modules, Recent tools, or the **19 module tiles** (`288 wired tools`).
 
-![Probiq Home Launcher (Dark Theme)](docs/screenshots/01-home-dark.png)
+![Probiq v4.0.0 Launcher — 19 Modules](docs/screenshots/launcher.png)
 
-### 2. All Tools — 12 Modules & Safety Effect Badges
-Every tool across all **12 modules** shares one searchable card grid with clear effect labels (`○ Only looks`, `◐ Changes settings`, `⚠ Erases data`), supported OS tags, and module filters.
+### 2. Disk & Partition Manager — Section Tabs & Fail-Closed Safety
+Dedicated workspace for **29 disk, SMART, resize, format, wipe, and MBR2GPT tools**, with a visual `DiskMap` layout (inside the desktop app), left vertical section tabs, and live administrator elevation banner.
 
-![Probiq All Tools — 12 Modules](docs/screenshots/02-all-tools-modules.png)
+![Probiq v4.0.0 Disk & Partition Manager](docs/screenshots/disks.png)
 
-### 3. Live Working Diagnostics — 71-Subsystem Automated Test Lab
-One click runs all **71 automated subsystem checks**, shows live progress (`71 / 71`), groups findings by **10 buyer/repair symptoms** or **11 hardware components**, computes an honest `Buy / Negotiate / Walk Away` verdict, and displays repair estimates and plain-English explanations.
+### 3. Privacy & Debloat — Restore-Point-Backed Tweaks & Undo Log
+**28 reversible privacy, telemetry, AI/Start widget, Explorer behavior, and AppX removal tools**, backed by a persistent registry undo log in **Settings**.
 
-![Probiq Working Diagnostics — 71 Automated Checks](docs/screenshots/03-working-diagnostics.png)
+![Probiq v4.0.0 Privacy & Debloat](docs/screenshots/privacy.png)
 
-### 4. Reports — SHA-256 + Ed25519 Sealed Proof & Offline Verifier
-Exports tamper-evident **PDF, signed HTML + QR, JSON, and CSV** reports with SHA-256 canonical digest, hardware fingerprint, audit log of checked vs. skipped items, offline signature verification, warranty lookup, and curated model baselines.
+### 4. Three-Tier Safety Gate (`erases_data`)
+Destructive actions never run in one click: Probiq displays an `ERASES DATA` badge, generates a safety-checked preview/plan (blocking OS/boot disks, EFI/MSR/Recovery partitions, BitLocker-locked volumes, and FAT32 > 32 GiB), requires checking the backup confirmation box, and requires typing the exact confirmation phrase before **Confirm & Execute** unlocks.
 
-![Probiq Signed & Sealed Reports](docs/screenshots/04-reports-sealed.png)
+![Probiq v4.0.0 Destructive Action Safety Gate](docs/screenshots/safety-gate.png)
 
-### 5. Settings — Light White Theme, Languages (RTL) & Accessibility
-Switch instantly between **Dark black**, **Light white**, and **High contrast** themes, adjust body text size (`16px` / `18px` / `20px`), toggle **Simple** vs. **Expert** detail, enable **Spoken progress**, pick repair currencies (`USD`, `PKR`, `EUR`, `GBP`, `AED`, `INR`), or choose from **8 languages** (including Urdu and Arabic automatic RTL layout).
+### 5. Global `Ctrl+K` Quick Jump
+Keyboard-first command palette with focus trap, `role="combobox"`, live `aria-live="polite"` result counter (e.g., `26 results available` for `"disk"`), effect badges, and focus return on `Escape`.
 
-![Probiq Settings (Light Theme)](docs/screenshots/05-settings-light.png)
-
----
-
-## Navigation: 5 Menus & 4 Discovery Paths
-
-Probiq v3.0.0 keeps the entire application behind **5 permanent sidebar entries** plus global **`Ctrl+K` Quick Jump**:
-
-1. **Home** — Symptom search bar, 8 symptom chips, clickable SVG laptop diagram, overall health card (reports `"Not checked yet"` until actually scanned — never fakes a 100 score), and 12 module tiles.
-2. **All tools** — Unified browser for all **78 wired tools** across **12 modules**, filterable by module or safety effect (`Only looks`, `Changes settings`, `Erases data`), opening each tool inside a consistent detail layout.
-3. **Problems** — Prioritizes failures and warnings worst-first with one-click retest and repair-cost ranges.
-4. **Reports** — Generates, exports, signs, and verifies SHA-256 + Ed25519 proof certificates, hardware fingerprints, OEM warranty lookups, and same-model comparisons.
-5. **Settings** — Languages, RTL layout, region/date/temperature/currency units, themes, text size, detail level, spoken progress, accent colors, sensor polling interval, and optional shop warranty API keys.
+![Probiq v4.0.0 Quick Jump](docs/screenshots/quick-jump.png)
 
 ---
 
-## All 12 Modules — What Each Module Does
+## All 19 Modules — 288 Wired Tools
 
-| # | Module | Tools | What It Does |
+| # | Module | Tools | Focus Area |
 | :---: | :--- | :---: | :--- |
-| 1 | **Diagnose** | 24 | **Full laptop check** (71 automated + 12 guided checks), check by symptom or clicked laptop part, CPU compute/SIMD integrity, **BD PROCHOT & 0.4/0.8 GHz clock-lock detection**, Copilot+ **NPU audit**, RAM integrity/topology/channels/leak pressure, upgradability vs. soldered slot audit, GPU/WebGL & **64 MB VRAM pattern stress** + TDR Display 4101 crash check, display panel & real Hz, PWM/5% grey screen check, speaker & mic acoustic checks, webcam live variance, keyboard NKRO/chatter, touchpad/touchscreen dead zones, USB/Thunderbolt/USB4 check, biometrics, and boot-time deep memory diagnostic (`mdsched`). |
-| 2 | **Repair** | 6 | **Timer delay check** (80-sample OS timer jitter probe without false driver attribution), **WHEA & 30-day BSOD bugcheck audit**, core Windows Update & Defender service checks, 14-day app crash/hang log, non-destructive `sfc /verifyonly`, and local offline **Diagnostic Advisor**. |
-| 3 | **Disks** | 6 | **H2testw / F3-style full-capacity write+read verification** (blocks OS physical disk partitions so you cannot wipe Windows), SSD SMART wear/hours/errors, **TBW endurance** via `smartctl` / NVMe log (returns `N/A` on empty replies, never false `PASS`), **SLC sustained-write cliff** probe, counterfeit SSD bus/model/serial audit, and physical volume layout summary. |
-| 4 | **Backup & rescue** | 1 | **WinRE / Recovery partition verification** (`reagentc`) before BIOS updates or partition edits. |
-| 5 | **Benchmark** | 7 | Rayon **multi/single-core CPU score** (`0–100,000`), **64 MB RAM bandwidth & stride latency**, synced sequential + **4K random IOPS** storage benchmark, **WebGL2 GPU render score** (`iGPU` vs `dGPU` identified), **20-minute sustained error-counting stability stress** (with Rust-enforced 95 °C safety watchdog and ≥97% frame consistency target), **12 Curated Model Baselines**, and **per-port USB throughput test**. |
-| 6 | **Monitor** | 3 | Live CPU/GPU/RAM/Battery/Thermal telemetry charts with min/max/avg and alert thresholds, **AES-256 encrypted SQLite scan timeline** with before/after delta tracking, and busiest top processes view. |
-| 7 | **Battery & cooling** | 7 | **Battery Truth** (`Full ÷ Design mWh` + mandatory swelling check + 30s live log), **Sleep state audit** (parses only *available* `powercfg /a` sleep states), **Sleep Doctor** (`powercfg /lastwake` & `/waketimers`), **10s load voltage sag probe**, **USB-C PD & charger wattage audit**, firmware thermal burst check, and fan RPM / acoustic comparison check. |
-| 8 | **System care** | 3 | Cross-platform temp folder size audit, **stale temp file cleanup** (strictly >24h old with explicit typed confirmation gate), and **OS Activation & KMS check** (spots volume/KMS cracks vs. OEM retail licensing). |
-| 9 | **Drivers & firmware** | 4 | **Secure Boot 2023 certificate check** (`Get-SecureBootUEFI db` for `Windows UEFI CA 2023` ahead of 2011 cert expiration), BIOS age (warns 7+ yrs) & Computrace `rpcnet` check, signed Windows drivers inventory (no bloatware updater), and **SMBIOS / TPM motherboard audit**. |
-| 10 | **Network** | 6 | Active Wi-Fi/Ethernet & internet reachability, **Wi-Fi 5/6/6E/7 PHY, channel width & 6 GHz audit**, ICMP/TCP latency ping graph, concurrent host TCP port scanner, HTTPS download throughput speed test, and safe DNS cache flush. |
-| 11 | **Security & privacy** | 4 | **BitLocker Guard** (`manage-bde -protectors -get C:` verifies 48-digit recovery key exists before BIOS/disk work), **Vulnerable driver check (`WinRing0`)** with PawnIO guidance (Probiq never ships `WinRing0`), **TPM 2.0 + 3-state PCR7 (`Bound` / `Not Bound` / `Unknown`) + VBS/HVCI + Kernel DMA audit**, and **MDM / Entra Autopilot ownership lock audit** (`dsregcmd /status`). |
-| 12 | **Buy, sell & workshop** | 7 | **11-step Guided Buyer Mode** (ordered inspection with local photos, required skip reasons, and `Buy / Negotiate / Pass` verdict), **Chassis = BIOS = OEM Serial Triple-Match**, SHA-256 + Ed25519 **Signed QR Report**, **Offline Report Integrity Verifier**, **Advert Spec Verifier**, **Price Finder** (real marketplace search links across 7 countries — no invented prices), and **OEM Warranty Lookup** (Dell live, HP client code-complete, Lenovo link-only). |
+| 1 | **Component Diagnosis & Fix** (`diagnose`) | 22 | 71 automated hardware/OS checks, 12 guided physical checks, symptom/part runs, CPU/RAM/GPU/VRAM/display/audio/input audits, and quick stack resets. |
+| 2 | **Disk & Partition Manager** (`disks`) | 29 | Physical disk & partition layout, `DiskMap`, SMART & TBW endurance, SLC sustained-write cliff, counterfeit SSD/capacity verify, drive letters/labels/resize, NTFS/exFAT/FAT32 format, wipe, and MBR2GPT checks. |
+| 3 | **Files & Space** (`files`) | 12 | Fast folder space map, large file hunt, SHA-256 duplicate finder, safe temp/cleanup target inspection and execution. |
+| 4 | **Windows Repair** (`repair`) | 22 | SFC/DISM image repair, CHKDSK, Windows Update cache reset, event logs, 44-entry BSOD stop-code explainer, timer jitter probe, and offline Diagnostic Advisor. |
+| 5 | **Privacy & Debloat** (`privacy`) | 28 | Privacy score, 23 reversible telemetry/AI/UI registry tweaks (with Restore Point & undo log), bloatware detection, and AppX removal. |
+| 6 | **Startup & Services** (`startup`) | 9 | `StartupApproved` toggles with undo, scheduled tasks, safe service controls (19-service critical blocklist), and boot slowdown traces. |
+| 7 | **Apps & Updates** (`apps`) | 10 | Installed software audit, `winget` upgrade table parser, and verified `winget` launcher-only installs (zero bundled GPL/freeware binaries). |
+| 8 | **System Info & Specs** (`system_info`) | 13 | Hardware inventory, SMBIOS/motherboard/BIOS details, device manager error-code explainer, activation status, and spec exports. |
+| 9 | **Benchmark & Stress** (`benchmark`) | 11 | Multi/single-core CPU score, RAM bandwidth & cache latency ladder, memory pattern test, sequential + 4K IOPS storage benchmark, WebGL2 GPU score, 20-min sustained stress with Rust 95 °C watchdog, and curated model baselines. |
+| 10 | **Live Sensors** (`monitor`) | 8 | Real-time telemetry charts, CSV sensor logger, GPU engine usage, disk/net/process views, and AES-256 encrypted SQLite scan timeline. |
+| 11 | **Battery & Power** (`battery`) | 16 | Battery report, energy report, sleep study, power plans, hibernate/lid/wake device toggles, USB selective suspend, 10s voltage sag probe, and USB-C PD wattage audit. |
+| 12 | **Cooling & Thermals** (`thermals`) | 8 | Thermal zones, throttling checks, fan/acoustic comparison checks, and cooling diagnostics. |
+| 13 | **Network & Wi-Fi** (`network`) | 19 | IP/DNS config & setter, live UDP DNS latency benchmark, traceroute, Wi-Fi BSSID scan & profiles, password/drop logs, LAN neighbors, public IP, TCP port scanner, and speed test. |
+| 14 | **Security & Locks** (`security`) | 21 | BitLocker guard, TPM 2.0 + 3-state PCR7 + VBS/HVCI + DMA audit, Secure Boot 2023 cert check, MDM/Autopilot lock audit, `WinRing0` check, and proxy/security audits. |
+| 15 | **Drivers & Firmware** (`drivers`) | 13 | Signed driver age audit, unsigned drivers, driver store duplicates/cleanup/export, OEM support URL builder (Dell, HP, Lenovo, ASUS, Acer, MSI, Samsung, Microsoft), device restart/rescan, and firmware checks. |
+| 16 | **Backup & Recovery** (`backup`) | 10 | System restore points, `robocopy` + SHA-256 sample verification, VSS snapshots, Wi-Fi XML backup, masked OA3x key viewer, BitLocker check, and recovery launchers. |
+| 17 | **Boot & Rescue** (`rescue`) | 13 | WinRE check/toggle with undo, reboot to BIOS/Safe Mode, cancel restart, RecoveryDrive, BCD inspection, removable drives, and verified Ventoy/Rufus/MemTest86+ launchers. |
+| 18 | **Display, Audio & Input** (`media_input`) | 14 | Interactive gradient banding, motion ghosting, speaker sweep, mouse click/double-click, gamepad, and pen pressure testers alongside hardware checks. |
+| 19 | **Buy, Sell & Trade** (`trade`) | 10 | 11-step Guided Buyer Mode, Chassis/BIOS/OEM serial triple-match, SHA-256 + Ed25519 signed QR reports, offline verifier, Advert Spec Verifier, Price Finder, warranty lookup, sell-prep checklist, and device age summary. |
+
+> **Honest Cross-Platform & Launcher Policy:** Windows-only tools cleanly return `na` on Linux/macOS rather than faking results. Optional third-party tools (e.g., Ventoy, Rufus, MemTest86+, KeePassXC, UniGetUI, Windows File Recovery) are **never bundled** — Probiq launches them via verified `winget` IDs documented in [THIRD_PARTY.md](THIRD_PARTY.md). Future expansion plans live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
-## Safety, Trust & Accessibility
+## Safety Model, Elevation & Accessibility
 
 - **3 Transparent Effect Levels on Every Tool:**
   - `○ Only looks` — strictly read-only; never changes settings or files.
-  - `◐ Changes settings` — shows the exact planned change and keeps undo guidance.
-  - `⚠ Erases data` — requires physical disk check, backup check, and typing the exact confirmation phrase.
-- **Left Out on Purpose (Zero Scams or System Risk):** Probiq deliberately refuses to ship **Registry cleaners**, **Third-party driver updaters**, **RAM boosters**, **Disable Defender switches**, or **`WinRing0` drivers**.
-- **Accessibility & Internationalization:**
-  - Minimum `16px` base body font (`16px` / `18px` / `20px` selector in Settings), visible keyboard focus outlines (`:focus-visible`), full keyboard navigation in `Ctrl+K` Quick Jump (`ArrowUp` / `ArrowDown` / `Enter` / `Esc`), ARIA live regions, **Dark / Light / High-contrast** themes, **Simple vs. Expert** wording toggle, optional Web Speech **Spoken progress**, and **8 languages** (`English`, `Urdu — اردو` RTL, `Arabic — العربية` RTL, `Spanish`, `French`, `German`, `Turkish`, `Hindi`).
+  - `◐ Changes settings` — logs prior registry/setting state for one-click reversal in **Settings → Undo History**.
+  - `⚠ Erases data` — enforces a fail-closed Rust safety plan token (blocks OS/boot physical disk, EFI/MSR/Recovery partitions, BitLocker-locked volumes, and FAT32 > 32 GiB), backup checkbox, and exact typed confirmation phrase.
+- **On-Demand Administrator Elevation:** Runs safely as a standard user and displays a clear **Restart as administrator** banner whenever elevated privileges are needed.
+- **Deliberately Excluded:** Probiq never ships registry cleaners, RAM boosters, third-party driver updaters, Disable Defender switches, or `WinRing0`.
+- **Accessibility & i18n:** Skip link to `#main`, roving keyboard navigation in sidebar and vertical module section tablists, `Ctrl+K` Quick Jump focus trap & `aria-live="polite"` result counter, `16px`/`18px`/`20px` text sizes, Dark/Light/High-contrast themes, Simple vs. Expert wording, optional spoken progress, and **8 languages** (including Urdu and Arabic automatic RTL layout).
 
 ---
 
@@ -103,15 +99,15 @@ Probiq v3.0.0 keeps the entire application behind **5 permanent sidebar entries*
 # 1. Install frontend dependencies
 npm install
 
-# 2. Run frontend unit tests & build production web assets
+# 2. Run frontend unit tests (15 tests) & build production web assets
 npm test
 npm run build
 
-# 3. Run Rust unit & integration tests (48 tests)
+# 3. Run Rust unit & integration tests (64 passed, 0 warnings)
 cd src-tauri && cargo test
 
-# 4. Build standalone portable release executable (src-tauri/target/release/probiq.exe)
-cd src-tauri && cargo build --release
+# 4. Run optional live Windows read-only toolkit smoke test
+cd src-tauri && cargo test -- --ignored toolkit_smoke_readonly --nocapture
 
 # 5. Build standalone executable + Windows NSIS/MSI installers
 npx tauri build
@@ -121,4 +117,4 @@ npx tauri build
 
 ## License
 
-Licensed under the **[MIT License](LICENSE)** (`Copyright (c) 2026 raz786786 / Probiq`).
+Licensed under the **[MIT License](LICENSE)** (`Copyright (c) 2026 raz786786 / Probiq`). Third-party policies and verified launcher IDs are documented in [THIRD_PARTY.md](THIRD_PARTY.md).

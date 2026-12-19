@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::time::Instant;
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "sysinfo_summary",
     "cpu_details",

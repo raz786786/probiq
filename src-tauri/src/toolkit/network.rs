@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::net::UdpSocket;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "ip_config",
     "dns_servers",

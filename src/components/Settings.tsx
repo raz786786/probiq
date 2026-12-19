@@ -427,7 +427,7 @@ export default function Settings({
         <h2 className="font-semibold text-base">Runtime Information</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs" style={{ color: "var(--text-secondary)" }}>
           <div>
-            <strong>Application:</strong> Probiq v3.0.0 — Know what&apos;s inside (Rust + Tauri v2)
+            <strong>Application:</strong> Probiq v4.0.0 — Universal Laptop Toolkit (Rust + Tauri v2)
           </div>
           <div>
             <strong>Backend Mode:</strong>{" "}

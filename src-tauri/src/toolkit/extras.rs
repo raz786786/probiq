@@ -6,6 +6,7 @@ use std::fs;
 use std::time::{Duration, Instant};
 use sysinfo::{Networks, ProcessesToUpdate, System};
 
+#[cfg(test)]
 pub const KNOWN_IDS: &[&str] = &[
     "reset_audio_stack",
     "reset_bluetooth",
