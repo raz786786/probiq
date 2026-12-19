@@ -10,6 +10,7 @@ import {
 import type { AppPreferences } from "../i18n/translations";
 import LegacyToolPanel from "./LegacyToolPanel";
 import AdminBanner from "./toolkit/AdminBanner";
+import DiskMap, { type DiskPartitionSelection } from "./toolkit/DiskMap";
 import ToolRunner from "./toolkit/ToolRunner";
 import { getModuleIcon } from "./toolkit/moduleIcons";
 
@@ -57,6 +58,7 @@ export default function ModuleWorkspace({
     initialTool?.section ?? mod?.sections[0]?.id ?? "overview"
   );
   const [selectedTool, setSelectedTool] = useState<UnifiedToolItem | null>(initialTool);
+  const [diskPreset, setDiskPreset] = useState<Record<string, string> | undefined>(undefined);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
@@ -141,6 +143,21 @@ export default function ModuleWorkspace({
       </div>
 
       <AdminBanner compact onToast={onToast} />
+
+      {mod.id === "disks" && (
+        <DiskMap
+          onSelectPartition={(sel: DiskPartitionSelection) => {
+            setDiskPreset({
+              disk: sel.disk,
+              partition: sel.partition,
+              letter: sel.letter,
+            });
+            onToast(
+              `Selected Disk ${sel.disk} Partition ${sel.partition}${sel.letter ? ` (${sel.letter}:)` : ""}`
+            );
+          }}
+        />
+      )}
 
       <div className="flex flex-col lg:flex-row gap-5 items-start">
         {/* Left Sub-Menu of Sections */}
@@ -234,6 +251,7 @@ export default function ModuleWorkspace({
               <ToolRunner
                 tool={selectedTool.toolkitTool}
                 prefs={prefs}
+                presetParams={mod.id === "disks" ? diskPreset : undefined}
                 onToast={onToast}
                 onExecuted={onToolExecuted}
               />
