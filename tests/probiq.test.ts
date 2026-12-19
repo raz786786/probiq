@@ -14,10 +14,10 @@ import { PROBLEM_GROUPS, classifyHonestLabel, getProblemGroupForTest } from "../
 import { BUYER_MODE_STEPS, computeBuyerModeVerdict } from "../src/data/buyerModeSteps.ts";
 import {
   EXCLUDED_ON_PURPOSE,
-  PROBIQ_MODULES,
   PROBIQ_TOOLS,
   searchProbiqTools,
 } from "../src/data/probiqTools.ts";
+import { TOOLKIT_MODULES } from "../src/data/toolkit/catalog.ts";
 import {
   classifyFanAcoustic,
   classifySpeakerDistortion,
@@ -240,8 +240,8 @@ describe("Probiq frontend domain logic", () => {
     assert.equal(computeBatteryTruthHealth(34200, 48000), 71.3);
   });
 
-  it("exposes 12 Probiq 3.0 modules, symptom/problem search, and zero excluded bloatware", () => {
-    assert.equal(PROBIQ_MODULES.length, 12);
+  it("exposes 19 Probiq 4.0 modules, symptom/problem search, and zero excluded bloatware", () => {
+    assert.equal(TOOLKIT_MODULES.length, 19);
     assert.ok(PROBIQ_TOOLS.length >= 20);
     assert.ok(EXCLUDED_ON_PURPOSE.length >= 4);
 
@@ -265,7 +265,7 @@ describe("Probiq frontend domain logic", () => {
       }
     }
 
-    // 5-menu translations exist across RTL languages (Urdu & Arabic)
+    // 5-menu + pinned + skip translations exist across RTL languages (Urdu & Arabic)
     for (const lang of ["ur", "ar"] as const) {
       assert.equal(isRtlLanguage(lang), true);
       assert.notEqual(t(lang, "menu.home"), "Home");
@@ -273,6 +273,8 @@ describe("Probiq frontend domain logic", () => {
       assert.notEqual(t(lang, "menu.problems"), "Problems");
       assert.notEqual(t(lang, "menu.reports"), "Reports");
       assert.notEqual(t(lang, "menu.settings"), "Settings");
+      assert.notEqual(t(lang, "menu.pinned"), "Pinned modules");
+      assert.notEqual(t(lang, "nav.skip"), "Skip to main content");
     }
   });
 });

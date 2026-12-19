@@ -145,6 +145,8 @@ export type TranslationKey =
   | "menu.dashboardSub"
   | "menu.allTools"
   | "menu.allToolsSub"
+  | "menu.pinned"
+  | "nav.skip"
   | "menu.diagnose"
   | "menu.diagnoseSub"
   | "menu.monitor"
@@ -184,9 +186,11 @@ export type TranslationKey =
 const EN: Record<TranslationKey, string> = {
   "menu.home": "Home",
   "menu.dashboard": "Home",
-  "menu.dashboardSub": "12 modules & search",
+  "menu.dashboardSub": "19 modules & search",
   "menu.allTools": "All tools",
   "menu.allToolsSub": "Browse & run every tool",
+  "menu.pinned": "Pinned modules",
+  "nav.skip": "Skip to main content",
   "menu.diagnose": "Diagnose",
   "menu.diagnoseSub": "Find the problem",
   "menu.monitor": "Monitor",
@@ -229,9 +233,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
   ur: {
     "menu.home": "ہوم",
     "menu.dashboard": "ہوم",
-    "menu.dashboardSub": "12 ماڈیولز اور تلاش",
+    "menu.dashboardSub": "19 ماڈیولز اور تلاش",
     "menu.allTools": "تمام ٹولز",
     "menu.allToolsSub": "ہر ٹول دیکھیں اور چلائیں",
+    "menu.pinned": "پن شدہ ماڈیولز",
+    "nav.skip": "مرکزی مواد پر جائیں",
     "menu.diagnose": "تشخیص",
     "menu.diagnoseSub": "مسئلہ تلاش کریں",
     "menu.monitor": "نگرانی",
@@ -271,9 +277,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
   ar: {
     "menu.home": "الرئيسية",
     "menu.dashboard": "الرئيسية",
-    "menu.dashboardSub": "12 وحدة والبحث",
+    "menu.dashboardSub": "19 وحدة والبحث",
     "menu.allTools": "كل الأدوات",
     "menu.allToolsSub": "تصفح وشغّل كل أداة",
+    "menu.pinned": "الوحدات المثبتة",
+    "nav.skip": "انتقل إلى المحتوى الرئيسي",
     "menu.diagnose": "التشخيص",
     "menu.diagnoseSub": "اكتشف المشكلة",
     "menu.monitor": "المراقبة",
@@ -313,9 +321,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
   es: {
     "menu.home": "Inicio",
     "menu.dashboard": "Inicio",
-    "menu.dashboardSub": "12 módulos y búsqueda",
+    "menu.dashboardSub": "19 módulos y búsqueda",
     "menu.allTools": "Todas las herramientas",
     "menu.allToolsSub": "Explorar y ejecutar",
+    "menu.pinned": "Módulos fijados",
+    "nav.skip": "Saltar al contenido principal",
     "menu.diagnose": "Diagnosticar",
     "menu.diagnoseSub": "Buscar el problema",
     "menu.monitor": "Monitor",
@@ -337,9 +347,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
   fr: {
     "menu.home": "Accueil",
     "menu.dashboard": "Accueil",
-    "menu.dashboardSub": "12 modules et recherche",
+    "menu.dashboardSub": "19 modules et recherche",
     "menu.allTools": "Tous les outils",
     "menu.allToolsSub": "Parcourir et exécuter",
+    "menu.pinned": "Modules épinglés",
+    "nav.skip": "Aller au contenu principal",
     "menu.diagnose": "Diagnostiquer",
     "menu.diagnoseSub": "Trouver la panne",
     "menu.monitor": "Moniteur",
@@ -361,9 +373,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
   de: {
     "menu.home": "Start",
     "menu.dashboard": "Start",
-    "menu.dashboardSub": "12 Module & Suche",
+    "menu.dashboardSub": "19 Module & Suche",
     "menu.allTools": "Alle Werkzeuge",
     "menu.allToolsSub": "Durchsuchen & starten",
+    "menu.pinned": "Angeheftete Module",
+    "nav.skip": "Zum Hauptinhalt springen",
     "menu.diagnose": "Diagnose",
     "menu.diagnoseSub": "Problem finden",
     "menu.monitor": "Monitor",
@@ -385,9 +399,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
   tr: {
     "menu.home": "Ana sayfa",
     "menu.dashboard": "Ana sayfa",
-    "menu.dashboardSub": "12 modül ve arama",
+    "menu.dashboardSub": "19 modül ve arama",
     "menu.allTools": "Tüm araçlar",
     "menu.allToolsSub": "Ara ve çalıştır",
+    "menu.pinned": "Sabitlenen modüller",
+    "nav.skip": "Ana içeriğe atla",
     "menu.diagnose": "Tanıla",
     "menu.diagnoseSub": "Sorunu bul",
     "menu.monitor": "İzle",
@@ -409,9 +425,11 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
   hi: {
     "menu.home": "होम",
     "menu.dashboard": "होम",
-    "menu.dashboardSub": "12 मॉड्यूल और खोज",
+    "menu.dashboardSub": "19 मॉड्यूल और खोज",
     "menu.allTools": "सभी टूल",
     "menu.allToolsSub": "हर टूल खोजें और चलाएँ",
+    "menu.pinned": "पिन किए गए मॉड्यूल",
+    "nav.skip": "मुख्य सामग्री पर जाएँ",
     "menu.diagnose": "जाँच (Diagnose)",
     "menu.diagnoseSub": "समस्या खोजें",
     "menu.monitor": "मॉनिटर",

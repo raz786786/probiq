@@ -1,4 +1,3 @@
-use crate::toolkit::plans::ToolPlan;
 use crate::toolkit::{na_result, safety, validate, ToolkitResult};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -29,6 +28,14 @@ pub const KNOWN_IDS: &[&str] = &[
     "wipe_free_space",
 ];
 
+pub fn safety_outcome(res: Result<Option<String>, String>) -> Option<String> {
+    match res {
+        Ok(None) => None,
+        Ok(Some(reason)) => Some(reason),
+        Err(err) => Some(format!("Safety check could not run: {}", err)),
+    }
+}
+
 pub fn check_erase_plan(
     id: &str,
     params: &HashMap<String, String>,
@@ -40,7 +47,7 @@ pub fn check_erase_plan(
                 Some(Err(e)) => return (vec![], Some(e)),
                 None => return (vec![], Some("Drive letter is required.".to_string())),
             };
-            if let Ok(Some(reason)) = safety::volume_is_protected(&letter) {
+            if let Some(reason) = safety_outcome(safety::volume_is_protected(&letter)) {
                 return (vec![], Some(reason));
             }
             let fs = params.get("filesystem").map(|s| s.as_str()).unwrap_or("exFAT");
@@ -65,7 +72,7 @@ pub fn check_erase_plan(
                 Some(Err(e)) => return (vec![], Some(e)),
                 None => return (vec![], Some("Partition number is required.".to_string())),
             };
-            if let Ok(Some(reason)) = safety::partition_is_protected(disk, part) {
+            if let Some(reason) = safety_outcome(safety::partition_is_protected(disk, part)) {
                 return (vec![], Some(reason));
             }
             (
@@ -82,7 +89,7 @@ pub fn check_erase_plan(
                 Some(Err(e)) => return (vec![], Some(e)),
                 None => return (vec![], Some("Disk number is required.".to_string())),
             };
-            if let Ok(Some(reason)) = safety::disk_is_protected(disk) {
+            if let Some(reason) = safety_outcome(safety::disk_is_protected(disk)) {
                 return (vec![], Some(reason));
             }
             (
@@ -101,5 +108,19 @@ pub fn run(id: &str, _params: &HashMap<String, String>, started: Instant) -> Too
     na_result(id, "Pending Phase 3 module implementation.", started)
 }
 
-#[allow(dead_code)]
-pub fn _keep_plan_type(_p: Option<ToolPlan>) {}
+#[cfg(test)]
+mod tests {
+    use super::safety_outcome;
+
+    #[test]
+    fn safety_outcome_fails_closed_on_error_and_blocks_some() {
+        assert_eq!(safety_outcome(Ok(None)), None);
+        assert_eq!(
+            safety_outcome(Ok(Some("Blocked: OS disk".to_string()))),
+            Some("Blocked: OS disk".to_string())
+        );
+        let err_res = safety_outcome(Err("PowerShell probe failed".to_string()));
+        assert!(err_res.is_some());
+        assert!(err_res.unwrap().contains("Safety check could not run"));
+    }
+}

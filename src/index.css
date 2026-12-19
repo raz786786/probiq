@@ -76,6 +76,23 @@
   outline-offset: 2px;
 }
 
+.skip-link {
+  position: fixed;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  background: var(--accent);
+  color: var(--accent-fg, #04120a);
+}
+
+.skip-link:focus {
+  left: 12px;
+}
+
 html,
 body,
 #root {

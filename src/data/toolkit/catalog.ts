@@ -1,5 +1,5 @@
 import rawCatalog from "./catalog.json" with { type: "json" };
-import { resolveLegacyModuleId, type ModuleId, type ToolEffect } from "../modules.ts";
+import { resolveLegacyModuleId, resolveLegacySectionId, type ModuleId, type ToolEffect } from "../modules.ts";
 import { PROBIQ_TOOLS, type ToolDef as LegacyToolDef } from "../probiqTools.ts";
 
 export type ParamType =
@@ -90,21 +90,24 @@ export function getToolkitTool(id: string): CatalogToolDef | undefined {
 }
 
 export const ALL_UNIFIED_TOOLS: UnifiedToolItem[] = [
-  ...PROBIQ_TOOLS.map<UnifiedToolItem>((legacy) => ({
-    source: "legacy",
-    id: legacy.id,
-    module: resolveLegacyModuleId(legacy.id, legacy.module),
-    section: "overview",
-    name: legacy.name,
-    plain: legacy.description,
-    technical: legacy.technical_name,
-    effect: legacy.effect,
-    os: legacy.os,
-    admin: false,
-    est_seconds: 5,
-    keywords: legacy.symptoms ?? [],
-    legacyTool: legacy,
-  })),
+  ...PROBIQ_TOOLS.map<UnifiedToolItem>((legacy) => {
+    const resolvedModule = resolveLegacyModuleId(legacy.id, legacy.module);
+    return {
+      source: "legacy",
+      id: legacy.id,
+      module: resolvedModule,
+      section: resolveLegacySectionId(legacy.id, resolvedModule),
+      name: legacy.name,
+      plain: legacy.description,
+      technical: legacy.technical_name,
+      effect: legacy.effect,
+      os: legacy.os,
+      admin: false,
+      est_seconds: 5,
+      keywords: legacy.symptoms ?? [],
+      legacyTool: legacy,
+    };
+  }),
   ...TOOLKIT_TOOLS.map<UnifiedToolItem>((tool) => ({
     source: "toolkit",
     id: tool.id,

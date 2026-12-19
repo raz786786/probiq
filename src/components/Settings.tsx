@@ -21,6 +21,8 @@ import {
   testHpWarrantyConnection,
   type WarrantyApiKeys,
 } from "../services/warrantyApi";
+import AdminBanner from "./toolkit/AdminBanner";
+import UndoHistory from "./toolkit/UndoHistory";
 
 interface SettingsProps {
   theme: ThemeMode;
@@ -31,6 +33,7 @@ interface SettingsProps {
   onRefreshIntervalChange: (ms: number) => void;
   prefs: AppPreferences;
   onPrefsChange: (next: AppPreferences) => void;
+  onToast?: (msg: string) => void;
 }
 
 const ACCENTS = [
@@ -51,6 +54,7 @@ export default function Settings({
   onRefreshIntervalChange,
   prefs,
   onPrefsChange,
+  onToast,
 }: SettingsProps) {
   const [warrantyKeys, setWarrantyKeys] = useState<WarrantyApiKeys>(() => loadWarrantyApiKeys());
   const [savedKeysMsg, setSavedKeysMsg] = useState<string | null>(null);
@@ -407,6 +411,16 @@ export default function Settings({
         <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
           HP warranty client code is complete (canned JSON unit test passes), not yet proven against a live shop HP API key — use &ldquo;Test HP connection&rdquo; above once configured.
         </p>
+      </div>
+
+      <div className="card p-6 space-y-3">
+        <h2 className="font-semibold text-base">Administrator Privileges</h2>
+        <AdminBanner onToast={onToast} />
+      </div>
+
+      <div className="card p-6 space-y-3">
+        <h2 className="font-semibold text-base">Undo History (Reversible Changes)</h2>
+        <UndoHistory onToast={onToast} />
       </div>
 
       <div className="card p-6 space-y-2 text-sm">

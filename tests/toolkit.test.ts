@@ -38,6 +38,11 @@ describe("Probiq 4.0 Universal Toolkit catalog", () => {
         moduleSectionMap.has(item.module),
         `Tool '${item.id}' references unknown module '${item.module}'`
       );
+      const secs = moduleSectionMap.get(item.module)!;
+      assert.ok(
+        secs.has(item.section),
+        `Tool '${item.id}' (${item.source}) references unknown section '${item.section}' in module '${item.module}'`
+      );
       assert.ok(validEffects.has(item.effect), `Invalid effect on '${item.id}'`);
     }
 
