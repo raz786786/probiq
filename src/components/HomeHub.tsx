@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { EFFECT_META, type ModuleId } from "../data/modules";
 import type { ProblemGroupId } from "../data/problemGroups";
@@ -57,6 +58,32 @@ interface HomeHubProps {
   recentToolIds: string[];
   onNavigate: (tab: MainMenuId, opts?: ToolOpenTarget) => void;
 }
+
+type ModuleGroupId = "all" | "diagnose_monitor" | "disks_files" | "repair_privacy" | "network_buyer";
+
+const MODULE_GROUPS: { id: ModuleGroupId; label: string; ids?: ModuleId[] }[] = [
+  { id: "all", label: "All modules" },
+  {
+    id: "diagnose_monitor",
+    label: "Check & Monitor",
+    ids: ["diagnose", "benchmark", "monitor", "battery", "thermals", "media_input"],
+  },
+  {
+    id: "disks_files",
+    label: "Disks & Backup",
+    ids: ["disks", "files", "backup", "rescue"],
+  },
+  {
+    id: "repair_privacy",
+    label: "Repair & Privacy",
+    ids: ["repair", "privacy", "startup", "apps", "system_info"],
+  },
+  {
+    id: "network_buyer",
+    label: "Network, Security & Buyer",
+    ids: ["network", "security", "drivers", "trade"],
+  },
+];
 
 const SYMPTOMS: { label: string; query: string }[] = [
   { label: "Slow laptop", query: "slow" },
@@ -118,6 +145,7 @@ export default function HomeHub({
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
+  const [activeGroup, setActiveGroup] = useState<ModuleGroupId>("all");
 
   const labSnapshot = useMemo(() => loadLabSnapshot(), []);
 
@@ -221,36 +249,162 @@ export default function HomeHub({
     return map;
   }, []);
 
-  return (
-    <div className="p-6 max-w-6xl mx-auto space-y-5">
-      {/* Top Prompt */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {t(prefs.language, "dash.question")}
-          </h1>
-          <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-            Universal Laptop Toolkit: {ALL_UNIFIED_TOOLS.length} real tools organized across {TOOLKIT_MODULES.length} workspace modules.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn-secondary text-sm"
-          aria-label="Refresh laptop status and hardware inventory"
-          onClick={refreshAll}
-          disabled={loading}
-        >
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden="true" /> Refresh
-        </button>
-      </div>
+  const visibleModules = useMemo(() => {
+    if (activeGroup === "all") return TOOLKIT_MODULES;
+    const grp = MODULE_GROUPS.find((g) => g.id === activeGroup);
+    if (!grp?.ids) return TOOLKIT_MODULES;
+    return TOOLKIT_MODULES.filter((m) => grp.ids!.includes(m.id));
+  }, [activeGroup]);
 
-      {/* Way 1: Search Bar */}
-      <div className="card p-4 space-y-3">
-        <label htmlFor="home-tool-search" className="block text-sm font-bold">
-          1. Type your problem or tool name
-        </label>
+  const scoreRingColor =
+    healthScore == null
+      ? "var(--border-strong)"
+      : criticalCount > 0
+        ? "var(--red)"
+        : warningCount > 0
+          ? "var(--yellow)"
+          : "var(--accent)";
+
+  return (
+    <div className="p-5 sm:p-7 max-w-7xl mx-auto space-y-5">
+      {/* Compact Hero Status Banner */}
+      <section className="card p-5 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
+            <div
+              className="w-[74px] h-[74px] rounded-2xl flex flex-col items-center justify-center shrink-0"
+              style={{
+                background: "var(--bg-elevated)",
+                border: `2.5px solid ${scoreRingColor}`,
+                boxShadow: healthScore != null ? `0 0 22px -6px ${scoreRingColor}` : "none",
+              }}
+            >
+              <span className="text-2xl font-extrabold font-mono-num leading-none">
+                {healthScore != null ? healthScore : "—"}
+              </span>
+              <span className="text-[10px] font-bold uppercase mt-1" style={{ color: "var(--text-muted)" }}>
+                {healthScore != null ? "/ 100" : "N/A"}
+              </span>
+            </div>
+
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                  {t(prefs.language, "dash.question")}
+                </h1>
+              </div>
+              <div
+                className="text-sm font-semibold"
+                style={{ color: healthScore == null ? "var(--text-secondary)" : scoreRingColor }}
+              >
+                {verdictLine}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num min-w-0" style={{ color: "var(--text-muted)" }}>
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md max-w-full min-w-0 overflow-hidden" style={{ background: "var(--chip-bg)" }}>
+                  <Laptop size={12} className="shrink-0" aria-hidden="true" />
+                  <span className="truncate min-w-0">
+                    {overview?.cpu.brand || activeId?.cpu_brand || "Detecting CPU..."}
+                  </span>
+                </span>
+                {totalRamGb != null && (
+                  <span className="px-2 py-0.5 rounded-md whitespace-nowrap" style={{ background: "var(--chip-bg)" }}>
+                    {totalRamGb} GB RAM
+                  </span>
+                )}
+                <span className="px-2 py-0.5 rounded-md whitespace-nowrap" style={{ background: "var(--chip-bg)" }}>
+                  {ALL_UNIFIED_TOOLS.length} tools · {TOOLKIT_MODULES.length} modules
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              className="btn-primary text-sm"
+              onClick={() => onNavigate("module", { moduleId: "diagnose", toolId: "full_laptop_check" })}
+            >
+              <Play size={14} aria-hidden="true" /> {t(prefs.language, "dash.runFull")}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary text-xs py-2"
+              onClick={() => onNavigate("module", { moduleId: "monitor", toolId: "live_sensors" })}
+            >
+              <Activity size={14} aria-hidden="true" /> Monitor
+            </button>
+            <button
+              type="button"
+              className="btn-secondary text-xs py-2"
+              onClick={() => onNavigate("reports")}
+            >
+              <FileCheck2 size={14} aria-hidden="true" /> Reports
+            </button>
+            <button
+              type="button"
+              className="btn-secondary text-xs py-2 px-2.5"
+              aria-label="Refresh laptop status and hardware inventory"
+              title="Refresh system status"
+              onClick={refreshAll}
+              disabled={loading}
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Inline Worst Problem Alert */}
+        {worstProblem ? (
+          <div
+            className="mt-4 pt-3.5 border-t flex flex-wrap items-center justify-between gap-3"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <div className="flex items-center gap-2 text-xs min-w-0 flex-1">
+              <AlertTriangle
+                size={15}
+                color={worstProblem.severity === "Critical" ? "var(--red)" : "var(--yellow)"}
+                className="shrink-0"
+                aria-hidden="true"
+              />
+              <span className="font-bold uppercase tracking-wide shrink-0" style={{ color: "var(--text-muted)" }}>
+                {t(prefs.language, "dash.worstProblem")}:
+              </span>
+              <span className="font-semibold truncate">
+                {worstProblem.title} — {worstProblem.summary}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary py-1 px-3 text-xs shrink-0"
+              onClick={() => onNavigate("problems")}
+            >
+              {t(prefs.language, "dash.showMe")}
+            </button>
+          </div>
+        ) : (
+          <div
+            className="mt-4 pt-3 border-t flex items-center gap-2 text-xs"
+            style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
+          >
+            <CheckCircle2 size={13} color="var(--accent)" aria-hidden="true" />
+            <span>
+              {healthScore == null
+                ? "Run a scan to inspect 71 automated hardware & Windows checks."
+                : t(prefs.language, "dash.noneFound")}
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* Instant Search + Pinned / Recent Compact Bar */}
+      <section className="space-y-3">
         <div className="relative">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2" color="var(--text-muted)" aria-hidden="true" />
+          <Search
+            size={16}
+            className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+            color="var(--text-muted)"
+            aria-hidden="true"
+          />
           <input
             id="home-tool-search"
             aria-label="Search across all Probiq diagnostic, disk, repair, privacy, and security tools"
@@ -274,36 +428,37 @@ export default function HomeHub({
                 if (picked) onNavigate("module", { moduleId: picked.module, toolId: picked.id });
               }
             }}
-            placeholder='Try "format", "partition", "debloat", "winget", "no sound", "BitLocker", or "bsod"...'
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border text-base outline-none"
-            style={{
-              background: "var(--input-bg, var(--bg-primary))",
-              borderColor: "var(--border)",
-              color: "var(--text-primary)",
-            }}
+            placeholder='Search any tool or problem — try "format", "partition", "debloat", "winget", "no sound", "BitLocker", or "bsod"...'
+            className="input-modern pl-11 pr-4 py-3 text-sm rounded-2xl"
+            style={{ boxShadow: "var(--shadow-card)" }}
           />
         </div>
 
         {searchHits.length > 0 && (
-          <div role="listbox" aria-label="Matching tools" className="space-y-1.5">
+          <div
+            role="listbox"
+            aria-label="Matching tools"
+            className="card p-2 space-y-1 max-h-80 overflow-y-auto"
+          >
             {searchHits.map((tool, idx) => {
               const eff = EFFECT_META[tool.effect];
               const modName = getToolkitModule(tool.module)?.name ?? tool.module;
+              const active = idx === activeMatchIdx;
               return (
                 <button
                   key={tool.id}
                   role="option"
-                  aria-selected={idx === activeMatchIdx}
+                  aria-selected={active}
                   type="button"
                   onClick={() => onNavigate("module", { moduleId: tool.module, toolId: tool.id })}
-                  className="w-full p-3 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer border"
+                  className="w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer"
                   style={{
-                    background: idx === activeMatchIdx ? "var(--bg-hover)" : "var(--bg-secondary)",
-                    borderColor: idx === activeMatchIdx ? "var(--accent)" : "var(--border)",
+                    background: active ? "var(--accent-soft)" : "transparent",
+                    border: active ? "1px solid var(--border-strong)" : "1px solid transparent",
                   }}
                 >
                   <div className="min-w-0">
-                    <div className="font-bold text-sm truncate">
+                    <div className="font-semibold text-sm truncate">
                       {tool.name}
                       {prefs.detailLevel === "expert" && tool.technical ? ` (${tool.technical})` : ""}
                     </div>
@@ -317,208 +472,189 @@ export default function HomeHub({
             })}
           </div>
         )}
-      </div>
 
-      {/* Pinned & Recent Quick Rows */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="card p-4 space-y-2.5">
-          <div className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
-            <Pin size={13} color="var(--accent)" aria-hidden="true" /> Pinned modules
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="card-subtle px-4 py-2.5 flex items-center gap-3 min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 shrink-0" style={{ color: "var(--text-muted)" }}>
+              <Pin size={12} color="var(--accent)" aria-hidden="true" /> Pinned
+            </span>
+            <div className="flex flex-wrap gap-1.5 min-w-0">
+              {pinnedModules.length === 0 ? (
+                <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  Pin favorite modules from any workspace.
+                </span>
+              ) : (
+                pinnedModules.map((modId) => {
+                  const mod = getToolkitModule(modId);
+                  if (!mod) return null;
+                  const Icon = getModuleIcon(mod.icon);
+                  return (
+                    <button
+                      key={modId}
+                      type="button"
+                      onClick={() => onNavigate("module", { moduleId: mod.id })}
+                      className="pill-tab text-[11.5px] py-1 px-2.5"
+                    >
+                      <Icon size={12} color="var(--accent)" aria-hidden="true" />
+                      {mod.name}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {pinnedModules.length === 0 ? (
-              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Open any module below and click &ldquo;Pin to sidebar&rdquo;.
-              </span>
-            ) : (
-              pinnedModules.map((modId) => {
-                const mod = getToolkitModule(modId);
-                if (!mod) return null;
-                const Icon = getModuleIcon(mod.icon);
-                return (
+
+          <div className="card-subtle px-4 py-2.5 flex items-center gap-3 min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 shrink-0" style={{ color: "var(--text-muted)" }}>
+              <Clock size={12} color="var(--accent)" aria-hidden="true" /> Recent
+            </span>
+            <div className="flex flex-wrap gap-1.5 min-w-0">
+              {recentTools.length === 0 ? (
+                <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  Tools you run appear here for one-click access.
+                </span>
+              ) : (
+                recentTools.map((item) => (
                   <button
-                    key={modId}
+                    key={item.id}
                     type="button"
-                    onClick={() => onNavigate("module", { moduleId: mod.id })}
-                    className="btn-secondary py-1.5 px-3 text-xs"
+                    onClick={() => onNavigate("module", { moduleId: item.module, toolId: item.id })}
+                    className="pill-tab text-[11.5px] py-1 px-2.5"
                   >
-                    <Icon size={13} aria-hidden="true" />
-                    {mod.name}
+                    {item.name}
                   </button>
-                );
-              })
-            )}
+                ))
+              )}
+            </div>
           </div>
         </div>
+      </section>
 
-        <div className="card p-4 space-y-2.5">
-          <div className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
-            <Clock size={13} color="var(--accent)" aria-hidden="true" /> Recent tools
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {recentTools.length === 0 ? (
-              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Tools you run will appear here for one-click access.
+      {/* Workspace Modules Grid with Category Tabs */}
+      <section className="space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-bold text-lg tracking-tight flex items-center gap-2">
+              Workspace Modules
+              <span
+                className="text-xs font-mono-num font-semibold px-2 py-0.5 rounded-full"
+                style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
+              >
+                {visibleModules.length} shown
               </span>
-            ) : (
-              recentTools.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate("module", { moduleId: item.module, toolId: item.id })}
-                  className="btn-secondary py-1.5 px-3 text-xs"
-                >
-                  {item.name}
-                </button>
-              ))
-            )}
+            </h2>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Pick a category or open any module for plain-English guides and safety-gated tools.
+            </p>
           </div>
-        </div>
-      </div>
-
-      {/* Health Score & Worst Problem Summary */}
-      <div className="card p-5 grid grid-cols-1 lg:grid-cols-3 gap-5 items-center">
-        <div className="flex items-center gap-4">
-          <div
-            className="w-20 h-20 rounded-2xl flex flex-col items-center justify-center shrink-0"
-            style={{
-              background: "var(--bg-secondary)",
-              border: `3px solid ${
-                healthScore == null
-                  ? "var(--border)"
-                  : criticalCount > 0
-                    ? "var(--red)"
-                    : warningCount > 0
-                      ? "var(--yellow)"
-                      : "var(--accent)"
-              }`,
-            }}
-          >
-            <span className="text-2xl font-extrabold font-mono-num">
-              {healthScore != null ? healthScore : "—"}
-            </span>
-            <span className="text-xs font-bold uppercase" style={{ color: "var(--text-muted)" }}>
-              {healthScore != null ? "/ 100" : "N/A"}
-            </span>
-          </div>
-          <div className="space-y-1">
-            <div
-              className="text-sm font-bold"
-              style={{
-                color:
-                  healthScore == null
-                    ? "var(--text-primary)"
-                    : criticalCount > 0
-                      ? "var(--red)"
-                      : warningCount > 0
-                        ? "var(--yellow)"
-                        : "var(--accent)",
-              }}
-            >
-              {verdictLine}
-            </div>
-            <div className="text-xs font-mono-num" style={{ color: "var(--text-secondary)" }}>
-              <Laptop size={12} className="inline mr-1" aria-hidden="true" />
-              {overview?.cpu.brand || activeId?.cpu_brand || "Detecting CPU..."}
-              {totalRamGb != null ? ` · ${totalRamGb} GB RAM` : ""}
-            </div>
-          </div>
+          <span className="text-xs font-mono-num inline-flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
+            <ShieldCheck size={13} color="var(--accent)" aria-hidden="true" />
+            Probiq v4 · {ALL_UNIFIED_TOOLS.length} wired tools
+          </span>
         </div>
 
-        <div
-          className="lg:col-span-2 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3"
-          style={{
-            background: "var(--bg-secondary)",
-            border: worstProblem ? "1px solid var(--yellow)" : "1px solid var(--border)",
-          }}
-        >
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-              {t(prefs.language, "dash.worstProblem")}
-            </div>
-            {worstProblem ? (
-              <div className="font-bold text-sm flex items-center gap-1.5">
-                <AlertTriangle size={15} color={worstProblem.severity === "Critical" ? "var(--red)" : "var(--yellow)"} aria-hidden="true" />
-                <span>
-                  {worstProblem.title}: {worstProblem.summary}
-                </span>
-              </div>
-            ) : (
-              <div className="text-xs flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}>
-                <CheckCircle2 size={14} color="var(--accent)" aria-hidden="true" />
-                <span>
-                  {healthScore == null
-                    ? "Run a scan to inspect 71 automated hardware & Windows checks."
-                    : t(prefs.language, "dash.noneFound")}
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {worstProblem && (
-              <button type="button" className="btn-secondary text-sm" onClick={() => onNavigate("problems")}>
-                {t(prefs.language, "dash.showMe")}
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter workspace modules by category">
+          {MODULE_GROUPS.map((grp) => {
+            const count = grp.ids ? grp.ids.length : TOOLKIT_MODULES.length;
+            const active = activeGroup === grp.id;
+            return (
+              <button
+                key={grp.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveGroup(grp.id)}
+                className={`pill-tab ${active ? "pill-tab-active" : ""}`}
+              >
+                <span>{grp.label}</span>
+                <span className="font-mono-num opacity-75 text-[11px]">{count}</span>
               </button>
-            )}
-            <button
-              type="button"
-              className="btn-primary text-sm"
-              onClick={() => onNavigate("module", { moduleId: "diagnose", toolId: "full_laptop_check" })}
-            >
-              <Play size={14} aria-hidden="true" /> {t(prefs.language, "dash.runFull")}
-            </button>
-          </div>
+            );
+          })}
         </div>
-      </div>
 
-      {/* Way 2 + Way 3: Pick a Symptom & Click a Part on Laptop Picture */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          {visibleModules.map((mod) => {
+            const Icon = getModuleIcon(mod.icon);
+            const st = moduleStats[mod.id] ?? { total: 0, windowsOnly: 0 };
+            return (
+              <button
+                key={mod.id}
+                type="button"
+                onClick={() => onNavigate("module", { moduleId: mod.id })}
+                className="card card-interactive p-4 text-left flex flex-col gap-2.5"
+              >
+                <div className="flex items-start justify-between gap-2 w-full">
+                  <div
+                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                    style={{ background: "var(--accent-soft)" }}
+                  >
+                    <Icon size={18} color="var(--accent)" aria-hidden="true" />
+                  </div>
+                  <span
+                    className="text-[11px] font-mono-num font-bold px-2 py-0.5 rounded-full shrink-0"
+                    style={{ background: "var(--chip-bg)", color: "var(--text-secondary)" }}
+                  >
+                    {st.total} tools
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <div className="font-bold text-[14.5px] leading-snug">{mod.name}</div>
+                  <p className="text-xs leading-relaxed line-clamp-2" style={{ color: "var(--text-secondary)" }}>
+                    {mod.summary}
+                  </p>
+                </div>
+                {st.windowsOnly > 0 && (
+                  <div className="mt-auto pt-1 text-[10.5px] font-mono-num" style={{ color: "var(--text-muted)" }}>
+                    {st.windowsOnly} Windows-only
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Guided Helpers: Pick a Symptom & Interactive Laptop Diagram */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
         <div className="card p-5 space-y-3">
-          <div className="font-bold text-base">2. Pick a symptom</div>
-          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-            Not sure which tool to open? Tap what the laptop needs help with:
+          <div className="flex items-center gap-2">
+            <Sparkles size={16} color="var(--accent)" aria-hidden="true" />
+            <h2 className="font-bold text-base">Not sure where to start? Pick a symptom</h2>
+          </div>
+          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            Tap what the laptop needs help with and we&apos;ll filter the right tools immediately:
           </p>
           <div className="flex flex-wrap gap-2">
             {SYMPTOMS.map((sym) => (
               <button
                 key={sym.label}
                 type="button"
-                className="btn-secondary text-sm py-2 px-3"
+                className="pill-tab text-xs py-1.5 px-3"
                 onClick={() => onNavigate("tools", { query: sym.query })}
               >
                 {sym.label}
               </button>
             ))}
           </div>
-          <div className="pt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="btn-secondary text-sm"
-              onClick={() => onNavigate("module", { moduleId: "monitor", toolId: "live_sensors" })}
-            >
-              <Activity size={14} aria-hidden="true" /> Open Monitor
-            </button>
-            <button type="button" className="btn-secondary text-sm" onClick={() => onNavigate("reports")}>
-              <FileCheck2 size={14} aria-hidden="true" /> Open Signed Reports
-            </button>
-          </div>
         </div>
 
-        <div className="card p-5 space-y-2">
-          <div className="font-bold text-base">3. Click a part on the laptop</div>
-          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-            Interactive parts diagram (keyboard-focusable):
-          </p>
+        <div className="card p-5 space-y-2.5">
+          <div>
+            <h2 className="font-bold text-base">Inspect by laptop part</h2>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Click or tab to any component on the diagram to open its tools:
+            </p>
+          </div>
           <svg
             viewBox="0 0 400 250"
             className="w-full max-h-52 rounded-xl border"
-            style={{ background: "var(--bg-secondary)", borderColor: "var(--border)" }}
+            style={{ background: "var(--input-bg)", borderColor: "var(--border)" }}
             role="group"
             aria-label="Interactive laptop hardware diagram"
           >
-            <rect x="80" y="6" width="240" height="132" rx="8" fill="none" stroke="var(--border)" strokeWidth="2" />
-            <rect x="48" y="140" width="304" height="104" rx="10" fill="none" stroke="var(--border)" strokeWidth="2" />
+            <rect x="80" y="6" width="240" height="132" rx="10" fill="none" stroke="var(--border-strong)" strokeWidth="2" />
+            <rect x="48" y="140" width="304" height="104" rx="12" fill="none" stroke="var(--border-strong)" strokeWidth="2" />
             {LAPTOP_PARTS.map((part) => (
               <g
                 key={part.id}
@@ -539,8 +675,8 @@ export default function HomeHub({
                   y={part.y}
                   width={part.w}
                   height={part.h}
-                  rx="6"
-                  fill="var(--chip-bg, var(--bg-card))"
+                  rx="7"
+                  fill="var(--bg-card)"
                   stroke="var(--accent)"
                   strokeWidth="1.5"
                 />
@@ -558,60 +694,7 @@ export default function HomeHub({
             ))}
           </svg>
         </div>
-      </div>
-
-      {/* Way 4: 19 Launcher Modules */}
-      <div className="card p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-bold text-lg">4. Open a workspace module ({TOOLKIT_MODULES.length} modules)</h2>
-            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-              Click any module to open its dedicated workspace with left section tabs, safety gates, and plain-English outputs.
-            </p>
-          </div>
-          <span className="text-xs font-mono-num" style={{ color: "var(--accent)" }}>
-            <ShieldCheck size={13} className="inline mr-1" aria-hidden="true" />
-            Probiq v4 · {ALL_UNIFIED_TOOLS.length} wired tools
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {TOOLKIT_MODULES.map((mod) => {
-            const Icon = getModuleIcon(mod.icon);
-            const st = moduleStats[mod.id] ?? { total: 0, windowsOnly: 0 };
-            return (
-              <button
-                key={mod.id}
-                type="button"
-                onClick={() => onNavigate("module", { moduleId: mod.id })}
-                className="p-4 rounded-xl text-left border cursor-pointer transition-colors hover:border-[var(--accent)] space-y-1.5"
-                style={{ background: "var(--bg-secondary)", borderColor: "var(--border)" }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Icon size={17} color="var(--accent)" className="shrink-0" aria-hidden="true" />
-                    <span className="font-bold text-base truncate">{mod.name}</span>
-                  </div>
-                  <span
-                    className="text-xs font-mono-num px-2 py-0.5 rounded shrink-0"
-                    style={{ background: "var(--chip-bg, var(--bg-card))", color: "var(--text-muted)" }}
-                  >
-                    {st.total}
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                  {mod.summary}
-                </p>
-                {st.windowsOnly > 0 && (
-                  <div className="text-[11px] font-mono-num" style={{ color: "var(--text-muted)" }}>
-                    {st.windowsOnly} Windows-only
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Pin, PinOff } from "lucide-react";
+import { ArrowLeft, ChevronRight, Pin, PinOff } from "lucide-react";
 import { EFFECT_META, type ModuleId } from "../data/modules";
 import type { ProblemGroupId } from "../data/problemGroups";
 import {
@@ -27,6 +27,12 @@ interface ModuleWorkspaceProps {
   onOpenModule: (moduleId: ModuleId) => void;
   onToolExecuted: (toolId: string) => void;
   onToast: (msg: string) => void;
+}
+
+function effectColor(effect: string): string {
+  if (effect === "erases_data") return "var(--danger)";
+  if (effect === "changes_settings") return "var(--warning)";
+  return "var(--success)";
 }
 
 export default function ModuleWorkspace({
@@ -100,32 +106,36 @@ export default function ModuleWorkspace({
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-5">
-      {/* Workspace Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+    <div className="p-5 sm:p-7 max-w-7xl mx-auto space-y-5">
+      {/* Clean Breadcrumb Header */}
+      <div className="card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
             onClick={onBackHome}
-            className="btn-secondary py-1.5 px-3 text-xs"
+            className="btn-secondary py-1.5 px-3 text-xs shrink-0"
             aria-label="Back to Launcher"
           >
-            <ArrowLeft size={14} aria-hidden="true" /> Launcher
+            <ArrowLeft size={14} aria-hidden="true" /> Home
           </button>
+          <ChevronRight size={14} color="var(--text-muted)" className="shrink-0 hidden sm:block" aria-hidden="true" />
           <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+            className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+            style={{ background: "var(--accent-soft)" }}
           >
-            <ModIcon size={20} color="var(--accent)" aria-hidden="true" />
+            <ModIcon size={21} color="var(--accent)" aria-hidden="true" />
           </div>
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight flex items-center gap-2">
-              {mod.name}
-              <span className="text-xs font-mono-num px-2 py-0.5 rounded" style={{ background: "var(--bg-secondary)", color: "var(--text-muted)" }}>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight flex flex-wrap items-center gap-2">
+              <span className="truncate">{mod.name}</span>
+              <span
+                className="text-[11px] font-mono-num font-bold px-2 py-0.5 rounded-full shrink-0"
+                style={{ background: "var(--chip-bg)", color: "var(--text-secondary)" }}
+              >
                 {moduleTools.length} tools
               </span>
             </h1>
-            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            <p className="text-xs mt-0.5 truncate" style={{ color: "var(--text-secondary)" }}>
               {mod.summary}
             </p>
           </div>
@@ -135,7 +145,7 @@ export default function ModuleWorkspace({
           type="button"
           aria-pressed={isPinned}
           onClick={() => onTogglePin(mod.id)}
-          className={isPinned ? "btn-primary py-1.5 px-3 text-xs" : "btn-secondary py-1.5 px-3 text-xs"}
+          className={isPinned ? "btn-primary py-1.5 px-3.5 text-xs shrink-0" : "btn-secondary py-1.5 px-3.5 text-xs shrink-0"}
         >
           {isPinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
           {isPinned ? "Pinned in sidebar" : "Pin to sidebar"}
@@ -159,81 +169,103 @@ export default function ModuleWorkspace({
         />
       )}
 
+      {/* Clean 2-Pane Workspace */}
       <div className="flex flex-col lg:flex-row gap-5 items-start">
-        {/* Left Sub-Menu of Sections */}
-        <aside className="w-full lg:w-64 shrink-0 space-y-4">
-          <div
-            className="card p-2 space-y-1"
-            role="tablist"
-            aria-label={`${mod.name} sections`}
-            aria-orientation="vertical"
-          >
-            {mod.sections.map((sec, idx) => {
-              const count = moduleTools.filter((t) => t.section === sec.id).length;
-              const active = activeSection === sec.id;
-              return (
-                <button
-                  key={sec.id}
-                  ref={(el) => {
-                    tabRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => handleSelectSection(sec.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowDown") {
-                      e.preventDefault();
-                      const nextIdx = (idx + 1) % mod.sections.length;
-                      handleSelectSection(mod.sections[nextIdx].id);
-                      tabRefs.current[nextIdx]?.focus();
-                    } else if (e.key === "ArrowUp") {
-                      e.preventDefault();
-                      const prevIdx = (idx - 1 + mod.sections.length) % mod.sections.length;
-                      handleSelectSection(mod.sections[prevIdx].id);
-                      tabRefs.current[prevIdx]?.focus();
-                    }
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left text-xs font-semibold cursor-pointer"
-                  style={{
-                    background: active ? "var(--text-primary)" : "transparent",
-                    color: active ? "var(--bg-primary)" : "var(--text-secondary)",
-                  }}
-                >
-                  <span className="truncate">{sec.title}</span>
-                  <span className="font-mono-num opacity-75">{count}</span>
-                </button>
-              );
-            })}
+        <aside className="w-full lg:w-72 shrink-0 card p-3 space-y-4">
+          <div className="space-y-1">
+            <div
+              className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Sections
+            </div>
+            <div
+              className="space-y-1"
+              role="tablist"
+              aria-label={`${mod.name} sections`}
+              aria-orientation="vertical"
+            >
+              {mod.sections.map((sec, idx) => {
+                const count = moduleTools.filter((t) => t.section === sec.id).length;
+                const active = activeSection === sec.id;
+                return (
+                  <button
+                    key={sec.id}
+                    ref={(el) => {
+                      tabRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSelectSection(sec.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        const nextIdx = (idx + 1) % mod.sections.length;
+                        handleSelectSection(mod.sections[nextIdx].id);
+                        tabRefs.current[nextIdx]?.focus();
+                      } else if (e.key === "ArrowUp") {
+                        e.preventDefault();
+                        const prevIdx = (idx - 1 + mod.sections.length) % mod.sections.length;
+                        handleSelectSection(mod.sections[prevIdx].id);
+                        tabRefs.current[prevIdx]?.focus();
+                      }
+                    }}
+                    className={`nav-item py-2 px-3 justify-between text-xs font-semibold ${active ? "nav-item-active" : ""}`}
+                  >
+                    <span className="truncate">{sec.title}</span>
+                    <span
+                      className="font-mono-num text-[11px] px-1.5 py-0.5 rounded-full"
+                      style={{
+                        background: active ? "var(--bg-card)" : "var(--chip-bg)",
+                        color: active ? "var(--accent)" : "var(--text-muted)",
+                      }}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Section Tools Picker */}
-          <div className="card p-2 space-y-1">
-            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-              Tools in this section
+          <div className="pt-3 border-t space-y-1.5" style={{ borderColor: "var(--border)" }}>
+            <div
+              className="px-2.5 text-[10px] font-bold uppercase tracking-wider flex items-center justify-between"
+              style={{ color: "var(--text-muted)" }}
+            >
+              <span>Tools in this section</span>
+              <span className="font-mono-num">{displayedTools.length}</span>
             </div>
-            <div className="space-y-1 max-h-[420px] overflow-y-auto">
+            <div className="space-y-1 max-h-[420px] overflow-y-auto pr-0.5">
               {displayedTools.map((tool) => {
                 const isSel = selectedTool?.id === tool.id;
                 const eff = EFFECT_META[tool.effect];
+                const dotColor = effectColor(tool.effect);
                 return (
                   <button
                     key={tool.id}
                     type="button"
                     onClick={() => setSelectedTool(tool)}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs cursor-pointer space-y-0.5 transition-colors"
+                    className="w-full text-left px-3 py-2.5 rounded-xl text-xs cursor-pointer space-y-1"
                     style={{
-                      background: isSel ? "var(--bg-hover)" : "transparent",
+                      background: isSel ? "var(--bg-elevated)" : "transparent",
                       border: isSel ? "1px solid var(--accent)" : "1px solid transparent",
+                      boxShadow: isSel ? "0 2px 10px -4px var(--accent-glow)" : "none",
                     }}
                   >
-                    <div className="font-bold flex items-center justify-between gap-1.5">
-                      <span className="truncate">{tool.name}</span>
-                      <span aria-hidden="true" title={eff.label}>
-                        {eff.icon}
+                    <div className="font-semibold flex items-center justify-between gap-2">
+                      <span className="truncate" style={{ color: isSel ? "var(--text-primary)" : "var(--text-secondary)" }}>
+                        {tool.name}
                       </span>
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ background: dotColor }}
+                        title={eff.label}
+                        aria-hidden="true"
+                      />
                     </div>
-                    <div className="line-clamp-1 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    <div className="text-[11px] truncate" style={{ color: "var(--text-muted)" }}>
                       {eff.label}
                       {tool.admin ? " · Admin" : ""}
                     </div>

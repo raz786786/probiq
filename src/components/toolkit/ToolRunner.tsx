@@ -688,16 +688,16 @@ export default function ToolRunner({
           )}
 
           {result.columns.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border" style={{ borderColor: "var(--border)" }}>
+            <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)" }}>
               <table className="w-full text-left border-collapse text-xs">
                 <caption className="sr-only">{tool.name} output table</caption>
                 <thead>
-                  <tr style={{ background: "var(--bg-secondary)" }}>
+                  <tr style={{ background: "var(--bg-elevated)" }}>
                     {result.columns.map((col, idx) => (
                       <th
                         key={idx}
                         scope="col"
-                        className="px-3 py-2 font-bold border-b"
+                        className="px-3.5 py-2.5 font-bold border-b uppercase tracking-wider text-[10.5px]"
                         style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
                       >
                         {col}
@@ -710,7 +710,7 @@ export default function ToolRunner({
                     <tr>
                       <td
                         colSpan={result.columns.length}
-                        className="px-3 py-3 text-center"
+                        className="px-3.5 py-4 text-center"
                         style={{ color: "var(--text-muted)" }}
                       >
                         No rows returned.
@@ -721,10 +721,13 @@ export default function ToolRunner({
                       <tr
                         key={rIdx}
                         className="border-t"
-                        style={{ borderColor: "var(--border)" }}
+                        style={{
+                          borderColor: "var(--border)",
+                          background: rIdx % 2 === 1 ? "var(--chip-bg)" : "transparent",
+                        }}
                       >
                         {row.map((cell, cIdx) => (
-                          <td key={cIdx} className="px-3 py-2 font-mono-num align-top">
+                          <td key={cIdx} className="px-3.5 py-2.5 font-mono-num align-top">
                             {cell}
                           </td>
                         ))}

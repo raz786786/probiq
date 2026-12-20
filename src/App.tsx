@@ -368,8 +368,8 @@ export default function App() {
       {/* Ctrl+K Quick Command Palette */}
       {cmdOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4"
-          style={{ background: "rgba(0, 0, 0, 0.55)" }}
+          className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4"
+          style={{ background: "rgba(2, 6, 23, 0.62)", backdropFilter: "blur(8px)" }}
           onClick={closeCmdPalette}
         >
           <div
@@ -378,12 +378,21 @@ export default function App() {
             aria-modal="true"
             aria-label="Quick Jump search"
             onKeyDown={handleDialogKeyDown}
-            className="card w-full max-w-2xl overflow-hidden shadow-2xl"
-            style={{ background: "var(--bg-secondary)" }}
+            className="w-full max-w-2xl overflow-hidden rounded-2xl"
+            style={{
+              background: "var(--bg-card)",
+              border: "1px solid var(--border-strong)",
+              boxShadow: "var(--shadow-elevated)",
+            }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2.5 px-4 py-3 border-b" style={{ borderColor: "var(--border)" }}>
-              <Search size={15} color="var(--text-muted)" aria-hidden="true" />
+            <div className="flex items-center gap-3 px-4 py-3.5 border-b" style={{ borderColor: "var(--border)" }}>
+              <div
+                className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                style={{ background: "var(--accent-soft)" }}
+              >
+                <Search size={14} color="var(--accent)" aria-hidden="true" />
+              </div>
               <input
                 autoFocus
                 type="text"
@@ -424,8 +433,7 @@ export default function App() {
                 type="button"
                 onClick={closeCmdPalette}
                 aria-label="Close Quick Jump"
-                className="text-[11px] font-mono-num px-1.5 py-0.5 rounded cursor-pointer"
-                style={{ color: "var(--text-muted)" }}
+                className="kbd-chip cursor-pointer"
               >
                 ESC
               </button>
@@ -437,7 +445,7 @@ export default function App() {
               className="p-2 max-h-80 overflow-y-auto space-y-1"
             >
               {filteredCommands.length === 0 ? (
-                <div className="px-3 py-4 text-xs text-center" style={{ color: "var(--text-muted)" }}>
+                <div className="px-3 py-6 text-xs text-center" style={{ color: "var(--text-muted)" }}>
                   No matching tool or module. Try &ldquo;format&rdquo;, &ldquo;debloat&rdquo;, &ldquo;drive&rdquo;, or &ldquo;theme&rdquo;.
                 </div>
               ) : (
@@ -456,21 +464,27 @@ export default function App() {
                         navigate(item.tab, pickedOpts(item));
                         closeCmdPalette();
                       }}
-                      className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm cursor-pointer text-left"
+                      className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm cursor-pointer text-left"
                       style={{
-                        background: isHighlighted ? "var(--bg-hover)" : "transparent",
+                        background: isHighlighted ? "var(--accent-soft)" : "transparent",
+                        border: isHighlighted ? "1px solid var(--border-strong)" : "1px solid transparent",
                       }}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon size={15} color="var(--text-secondary)" className="shrink-0" aria-hidden="true" />
+                        <Icon
+                          size={15}
+                          color={isHighlighted ? "var(--accent)" : "var(--text-secondary)"}
+                          className="shrink-0"
+                          aria-hidden="true"
+                        />
                         <span className="font-medium truncate">{item.label}</span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {item.effectBadge && (
                           <span
-                            className="text-[10px] px-1.5 py-0.5 rounded font-semibold"
+                            className="text-[10px] px-2 py-0.5 rounded-full font-semibold"
                             style={{
-                              background: "var(--bg-card)",
+                              background: "var(--bg-secondary)",
                               color: "var(--text-muted)",
                               border: "1px solid var(--border)",
                             }}
@@ -478,7 +492,7 @@ export default function App() {
                             {item.effectBadge}
                           </span>
                         )}
-                        <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                        <span className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
                           {item.group}
                         </span>
                       </div>
@@ -489,10 +503,10 @@ export default function App() {
             </div>
             <div
               aria-live="polite"
-              className="px-4 py-2 border-t text-xs flex items-center justify-between"
-              style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
+              className="px-4 py-2.5 border-t text-xs flex items-center justify-between"
+              style={{ borderColor: "var(--border)", color: "var(--text-muted)", background: "var(--bg-secondary)" }}
             >
-              <span>{filteredCommands.length} results available</span>
+              <span className="font-medium">{filteredCommands.length} results available</span>
               <span>↑↓ navigate · Enter open · Esc close</span>
             </div>
           </div>
@@ -504,30 +518,50 @@ export default function App() {
         aria-label="Primary navigation"
         className="flex flex-col shrink-0 border-r"
         style={{
-          width: collapsed ? 72 : 248,
+          width: collapsed ? 74 : 256,
           background: "var(--bg-secondary)",
           borderColor: "var(--border)",
-          padding: "18px 12px",
+          padding: "16px 12px",
         }}
       >
-        <div className="flex items-center gap-2.5 px-2 mb-5 min-h-9">
+        <div className="flex items-center gap-2.5 px-2 mb-5 min-h-10">
           <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-black"
-            style={{ background: "var(--accent)", color: "var(--accent-fg, #04120a)" }}
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            style={{
+              background: "linear-gradient(135deg, var(--accent), var(--accent-hover))",
+              color: "var(--accent-fg, #04120a)",
+              boxShadow: "0 4px 14px var(--accent-glow)",
+            }}
           >
-            <Activity size={18} aria-hidden="true" />
+            <Activity size={18} strokeWidth={2.5} aria-hidden="true" />
           </div>
           {!collapsed && (
-            <div className="overflow-hidden">
-              <div className="font-extrabold text-base tracking-tight leading-tight">Probiq</div>
-              <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="font-extrabold text-base tracking-tight leading-tight">Probiq</span>
+                <span
+                  className="text-[10px] font-mono-num font-bold px-1.5 py-0.5 rounded-full"
+                  style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
+                >
+                  v4.0
+                </span>
+              </div>
+              <div className="text-[11px] truncate" style={{ color: "var(--text-muted)" }}>
                 Universal Laptop Toolkit
               </div>
             </div>
           )}
         </div>
 
-        <nav className="flex-1 space-y-1.5 overflow-y-auto" aria-label="Main sections">
+        <nav className="flex-1 space-y-1 overflow-y-auto pr-0.5" aria-label="Main sections">
+          {!collapsed && (
+            <div
+              className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Workspace
+            </div>
+          )}
           {NAV_ITEMS.map(({ id, labelKey, subKey, Icon }, idx) => {
             const active = activeTab === id;
             const label = t(prefs.language, labelKey);
@@ -543,26 +577,21 @@ export default function App() {
                 onClick={() => navigate(id)}
                 onKeyDown={(e) => handleSidebarKeyDown(e, idx)}
                 title={collapsed ? `${label} — ${subtitle}` : undefined}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left cursor-pointer"
-                style={{
-                  background: active ? "var(--text-primary)" : "transparent",
-                  color: active ? "var(--bg-primary)" : "var(--text-secondary)",
-                }}
+                className={`nav-item ${active ? "nav-item-active" : ""} ${collapsed ? "justify-center px-2" : ""}`}
               >
                 <Icon
                   size={17}
                   className="shrink-0"
                   aria-hidden="true"
-                  color={active ? "var(--bg-primary)" : "var(--text-secondary)"}
+                  color={active ? (theme === "high-contrast" ? "var(--accent-fg)" : "var(--accent)") : "var(--text-secondary)"}
                 />
                 {!collapsed && (
                   <div className="min-w-0 leading-tight">
-                    <div className="text-[13.5px] font-bold truncate">{label}</div>
+                    <div className="text-[13.5px] font-semibold truncate">{label}</div>
                     <div
                       className="text-[11px] truncate"
                       style={{
-                        color: active ? "var(--bg-primary)" : "var(--text-muted)",
-                        opacity: active ? 0.85 : 1,
+                        color: active && theme === "high-contrast" ? "var(--accent-fg)" : "var(--text-muted)",
                       }}
                     >
                       {subtitle}
@@ -574,10 +603,10 @@ export default function App() {
           })}
 
           {pinnedModules.length > 0 && (
-            <div className="pt-3 mt-2 border-t space-y-1" style={{ borderColor: "var(--border)" }}>
+            <div className="pt-4 mt-3 border-t space-y-1" style={{ borderColor: "var(--border)" }}>
               {!collapsed && (
                 <div
-                  className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider"
+                  className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
                   {t(prefs.language, "menu.pinned")}
@@ -600,20 +629,16 @@ export default function App() {
                     onClick={() => navigate("module", { moduleId: mod.id })}
                     onKeyDown={(e) => handleSidebarKeyDown(e, flatIdx)}
                     title={collapsed ? mod.name : undefined}
-                    className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left cursor-pointer"
-                    style={{
-                      background: active ? "var(--text-primary)" : "transparent",
-                      color: active ? "var(--bg-primary)" : "var(--text-secondary)",
-                    }}
+                    className={`nav-item py-2 ${active ? "nav-item-active" : ""} ${collapsed ? "justify-center px-2" : ""}`}
                   >
                     <ModIcon
                       size={15}
                       className="shrink-0"
                       aria-hidden="true"
-                      color={active ? "var(--bg-primary)" : "var(--accent)"}
+                      color={active && theme === "high-contrast" ? "var(--accent-fg)" : "var(--accent)"}
                     />
                     {!collapsed && (
-                      <span className="text-xs font-semibold truncate">{mod.name}</span>
+                      <span className="text-[12.5px] font-medium truncate">{mod.name}</span>
                     )}
                   </button>
                 );
@@ -622,47 +647,36 @@ export default function App() {
           )}
         </nav>
 
-        <div className="pt-3 border-t space-y-2.5" style={{ borderColor: "var(--border)" }}>
+        <div className="pt-3 mt-2 border-t space-y-2" style={{ borderColor: "var(--border)" }}>
           {!collapsed ? (
-            <div
-              className="rounded-xl p-2.5 space-y-2"
-              style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}
-            >
-              <div
-                className="text-[10px] font-extrabold uppercase tracking-wider px-0.5"
-                style={{ color: "var(--text-muted)" }}
+            <div className="theme-seg" role="group" aria-label="Theme">
+              <button
+                type="button"
+                className={theme === "dark" ? "on" : ""}
+                onClick={() => setTheme("dark")}
               >
-                Theme
-              </div>
-              <div className="theme-seg" role="group" aria-label="Theme">
-                <button
-                  type="button"
-                  className={theme === "dark" ? "on" : ""}
-                  onClick={() => setTheme("dark")}
-                >
-                  Dark
-                </button>
-                <button
-                  type="button"
-                  className={theme === "light" ? "on" : ""}
-                  onClick={() => setTheme("light")}
-                >
-                  Light
-                </button>
-                <button
-                  type="button"
-                  className={theme === "high-contrast" ? "on" : ""}
-                  onClick={() => setTheme("high-contrast")}
-                >
-                  High
-                </button>
-              </div>
+                Dark
+              </button>
+              <button
+                type="button"
+                className={theme === "light" ? "on" : ""}
+                onClick={() => setTheme("light")}
+              >
+                Light
+              </button>
+              <button
+                type="button"
+                className={theme === "high-contrast" ? "on" : ""}
+                onClick={() => setTheme("high-contrast")}
+              >
+                High
+              </button>
             </div>
           ) : (
             <button
               type="button"
               onClick={() => setTheme((prev) => nextTheme(prev))}
-              className="w-full btn-secondary justify-center text-xs"
+              className="w-full btn-secondary justify-center text-xs px-2"
               aria-label={`Cycle theme (current: ${themeLabel})`}
               title={`Theme: ${themeLabel} — click to switch`}
             >
@@ -673,66 +687,84 @@ export default function App() {
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="w-full btn-secondary justify-center text-xs"
+            className="w-full btn-secondary justify-center text-xs py-1.5"
             aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
             title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           >
             {collapsed ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronLeft size={14} aria-hidden="true" />}
-            {!collapsed && <span>Collapse</span>}
+            {!collapsed && <span>Collapse sidebar</span>}
           </button>
-
-          {!collapsed && (
-            <div className="text-[10px] text-center" style={{ color: "var(--text-muted)" }}>
-              Probiq v4.0.0
-            </div>
-          )}
         </div>
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header
-          className="h-12 shrink-0 border-b flex items-center justify-between px-6"
+          className="h-14 shrink-0 border-b flex items-center justify-between gap-4 px-6"
           style={{
             background: "var(--bg-secondary)",
             borderColor: "var(--border)",
           }}
         >
-          <div className="flex items-center gap-3 text-xs">
-            <span className="font-semibold">{currentTitle}</span>
-            <span style={{ color: "var(--text-muted)" }}>•</span>
-            <span style={{ color: isTauriRuntime() ? "var(--success)" : "var(--warning)" }}>
-              {isTauriRuntime() ? "Rust Native IPC" : "Browser Preview Mode"}
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="font-bold text-sm truncate">{currentTitle}</span>
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full shrink-0"
+              style={{
+                background: isTauriRuntime() ? "var(--accent-soft)" : "rgba(245, 158, 11, 0.14)",
+                color: isTauriRuntime() ? "var(--success)" : "var(--warning)",
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ background: isTauriRuntime() ? "var(--success)" : "var(--warning)" }}
+                aria-hidden="true"
+              />
+              {isTauriRuntime() ? "Native IPC" : "Preview Mode"}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openCmdPalette}
+            aria-label="Open Quick Jump search"
+            className="hidden md:flex items-center justify-between gap-3 w-full max-w-sm px-3.5 py-1.5 rounded-xl text-xs cursor-pointer"
+            style={{
+              background: "var(--input-bg)",
+              border: "1px solid var(--border)",
+              color: "var(--text-muted)",
+            }}
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search size={13} aria-hidden="true" />
+              Search 288 tools or symptoms...
+            </span>
+            <span className="kbd-chip shrink-0">Ctrl+K</span>
+          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={openCmdPalette}
+              className="md:hidden btn-secondary py-1.5 px-2.5 text-xs"
+              aria-label="Open Quick Jump search"
+            >
+              <Command size={13} aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={() => setTheme((prev) => nextTheme(prev))}
-              className="btn-secondary py-1 px-2.5 text-xs"
+              className="btn-secondary py-1.5 px-3 text-xs"
               aria-label={`Switch theme (current: ${themeLabel})`}
               title="Switch between Dark, Light, and High-contrast themes"
             >
               <ThemeIcon size={13} aria-hidden="true" />
-              <span>{themeLabel}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={openCmdPalette}
-              className="btn-secondary py-1 px-2.5 text-xs"
-              aria-label="Open Quick Jump search"
-            >
-              <Command size={12} aria-hidden="true" /> Quick Jump
-              <span className="font-mono-num text-[10px]" style={{ color: "var(--text-muted)" }}>
-                Ctrl+K
-              </span>
+              <span className="hidden sm:inline">{themeLabel}</span>
             </button>
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
+        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none canvas-bg">
           {activeTab === "home" && (
             <HomeHub
               prefs={prefs}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, RefreshCw, ShieldAlert } from "lucide-react";
 import {
   formatRepairCost,
   getPlainEnglishGuide,
@@ -121,6 +121,10 @@ export default function ProblemsHub({ prefs, onToast }: ProblemsHubProps) {
     return items;
   }, [labRows, diagReport, prefs.currency]);
 
+  const criticalCount = problems.filter((p) => p.severity === "critical").length;
+  const warningCount = problems.filter((p) => p.severity === "warning").length;
+  const infoCount = problems.filter((p) => p.severity === "info").length;
+
   const visibleProblems =
     filter === "all" ? problems : problems.filter((p) => p.severity === filter);
 
@@ -175,10 +179,10 @@ export default function ProblemsHub({ prefs, onToast }: ProblemsHubProps) {
   };
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-5">
+    <div className="p-5 sm:p-7 max-w-6xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t(prefs.language, "problems.title")}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{t(prefs.language, "problems.title")}</h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
             {t(prefs.language, "problems.subtitle")}
           </p>
@@ -189,35 +193,103 @@ export default function ProblemsHub({ prefs, onToast }: ProblemsHubProps) {
           onClick={loadDiagnostics}
           disabled={loadingDiag}
         >
-          <RefreshCw size={13} className={loadingDiag ? "animate-spin" : ""} /> Rescan OS Logs
+          <RefreshCw size={13} className={loadingDiag ? "animate-spin" : ""} aria-hidden="true" /> Rescan OS Logs
         </button>
       </div>
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap gap-2">
-        {(["all", "critical", "warning", "info"] as const).map((lvl) => (
-          <button
-            key={lvl}
-            type="button"
-            onClick={() => setFilter(lvl)}
-            className={filter === lvl ? "btn-primary py-1.5 px-3 text-xs capitalize" : "btn-secondary py-1.5 px-3 text-xs capitalize"}
+      {/* 3-Stat Triage Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="card p-4 flex items-center gap-3.5">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+            style={{ background: "rgba(244, 63, 94, 0.14)" }}
           >
-            {lvl} (
-            {lvl === "all"
-              ? problems.length
-              : problems.filter((p) => p.severity === lvl).length}
-            )
-          </button>
-        ))}
+            <ShieldAlert size={19} color="var(--red)" aria-hidden="true" />
+          </div>
+          <div>
+            <div className="text-2xl font-extrabold font-mono-num leading-none" style={{ color: criticalCount > 0 ? "var(--red)" : "var(--text-primary)" }}>
+              {criticalCount}
+            </div>
+            <div className="text-xs font-semibold mt-1" style={{ color: "var(--text-secondary)" }}>
+              Critical issues
+            </div>
+          </div>
+        </div>
+
+        <div className="card p-4 flex items-center gap-3.5">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+            style={{ background: "rgba(245, 158, 11, 0.14)" }}
+          >
+            <AlertTriangle size={19} color="var(--yellow)" aria-hidden="true" />
+          </div>
+          <div>
+            <div className="text-2xl font-extrabold font-mono-num leading-none" style={{ color: warningCount > 0 ? "var(--yellow)" : "var(--text-primary)" }}>
+              {warningCount}
+            </div>
+            <div className="text-xs font-semibold mt-1" style={{ color: "var(--text-secondary)" }}>
+              Warnings to watch
+            </div>
+          </div>
+        </div>
+
+        <div className="card p-4 flex items-center gap-3.5">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+            style={{ background: "var(--accent-soft)" }}
+          >
+            <CheckCircle2 size={19} color="var(--accent)" aria-hidden="true" />
+          </div>
+          <div>
+            <div className="text-2xl font-extrabold font-mono-num leading-none" style={{ color: fixedList.length > 0 ? "var(--accent)" : "var(--text-primary)" }}>
+              {fixedList.length}
+            </div>
+            <div className="text-xs font-semibold mt-1" style={{ color: "var(--text-secondary)" }}>
+              Fixed this session
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter problems by severity">
+        {(
+          [
+            { id: "all", label: "All", count: problems.length },
+            { id: "critical", label: "Critical", count: criticalCount },
+            { id: "warning", label: "Warning", count: warningCount },
+            { id: "info", label: "Info", count: infoCount },
+          ] as const
+        ).map((tab) => {
+          const active = filter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setFilter(tab.id)}
+              className={`pill-tab text-xs ${active ? "pill-tab-active" : ""}`}
+            >
+              <span>{tab.label}</span>
+              <span className="font-mono-num opacity-75">{tab.count}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Active Problems */}
       {visibleProblems.length === 0 ? (
-        <div className="card p-8 text-center space-y-2">
-          <CheckCircle2 size={32} color="var(--accent)" className="mx-auto" />
+        <div className="card p-10 text-center space-y-2.5">
+          <div
+            className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center"
+            style={{ background: "var(--accent-soft)" }}
+          >
+            <CheckCircle2 size={26} color="var(--accent)" aria-hidden="true" />
+          </div>
           <div className="font-bold text-base">No active problems in this category</div>
-          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-            Run a full diagnosis under Diagnose to inspect all 71 hardware &amp; Windows subsystems.
+          <p className="text-xs max-w-md mx-auto" style={{ color: "var(--text-secondary)" }}>
+            Run a full diagnosis under Component Diagnosis &amp; Fix to inspect all 71 hardware &amp; Windows subsystems.
           </p>
         </div>
       ) : (
@@ -229,71 +301,80 @@ export default function ProblemsHub({ prefs, onToast }: ProblemsHubProps) {
                 : p.severity === "warning"
                   ? "var(--yellow)"
                   : "var(--cyan)";
+            const bgTint =
+              p.severity === "critical"
+                ? "rgba(244, 63, 94, 0.14)"
+                : p.severity === "warning"
+                  ? "rgba(245, 158, 11, 0.14)"
+                  : "rgba(56, 189, 248, 0.14)";
+            const Icon =
+              p.severity === "critical"
+                ? ShieldAlert
+                : p.severity === "warning"
+                  ? AlertTriangle
+                  : Info;
             return (
               <div
                 key={p.key}
-                className="card p-4 space-y-2.5"
-                style={{ borderLeft: `4px solid ${color}` }}
+                className="card p-5 space-y-3"
+                style={{ borderInlineStart: `4px solid ${color}` }}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      {p.severity === "critical" ? (
-                        <ShieldAlert size={16} color={color} />
-                      ) : (
-                        <AlertTriangle size={16} color={color} />
-                      )}
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className="text-[11px] font-extrabold uppercase px-2 py-0.5 rounded"
-                        style={{ background: "var(--bg-secondary)", color }}
+                        className="inline-flex items-center gap-1 text-[10.5px] font-extrabold uppercase px-2.5 py-0.5 rounded-full"
+                        style={{ background: bgTint, color }}
                       >
+                        <Icon size={12} aria-hidden="true" />
                         {p.severity}
                       </span>
-                      <span className="font-bold text-sm">{p.title}</span>
+                      <span className="font-bold text-[15px]">{p.title}</span>
                     </div>
-                    <p className="text-xs" style={{ color: "var(--text-primary)" }}>
+                    <p className="text-sm" style={{ color: "var(--text-primary)" }}>
                       {p.meaning}
                     </p>
                   </div>
 
                   <button
                     type="button"
-                    className="btn-primary py-1.5 px-3 text-xs shrink-0"
+                    className="btn-primary py-1.5 px-3.5 text-xs shrink-0"
                     disabled={retestingKey === p.key}
                     onClick={() => handleRetest(p)}
                   >
                     <RefreshCw
                       size={12}
                       className={retestingKey === p.key ? "animate-spin" : ""}
+                      aria-hidden="true"
                     />
                     {t(prefs.language, "problems.retest")}
                   </button>
                 </div>
 
                 <div
-                  className="rounded-lg p-3 text-xs space-y-1 font-mono-num"
-                  style={{ background: "var(--bg-secondary)", color: "var(--text-secondary)" }}
+                  className="card-subtle p-3 text-xs space-y-1 font-mono-num"
+                  style={{ color: "var(--text-secondary)" }}
                 >
                   <div>
-                    <strong>Evidence:</strong> {p.summary}
+                    <strong style={{ color: "var(--text-primary)" }}>Evidence:</strong> {p.summary}
                     {p.evidence ? ` — ${p.evidence}` : ""}
                   </div>
                   {p.checkedAt && (
                     <div>
-                      <strong>Found:</strong> {formatAppDate(p.checkedAt, prefs.dateFormat)}
+                      <strong style={{ color: "var(--text-primary)" }}>Found:</strong> {formatAppDate(p.checkedAt, prefs.dateFormat)}
                     </div>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div style={{ color: "var(--text-secondary)" }}>
-                    <strong>What to do:</strong> {p.action}
+                    <strong style={{ color: "var(--text-primary)" }}>What to do:</strong> {p.action}
                   </div>
                   {p.costText && (
                     <span
-                      className="font-mono-num font-bold px-2.5 py-1 rounded"
+                      className="font-mono-num font-bold px-3 py-1 rounded-full"
                       style={{
-                        background: "var(--chip-bg, var(--bg-hover))",
+                        background: "var(--chip-bg)",
                         border: "1px solid var(--border)",
                       }}
                     >
@@ -311,15 +392,15 @@ export default function ProblemsHub({ prefs, onToast }: ProblemsHubProps) {
       {fixedList.length > 0 && (
         <div className="card p-5 space-y-3">
           <div className="flex items-center gap-2 font-bold text-sm" style={{ color: "var(--accent)" }}>
-            <CheckCircle2 size={17} />
+            <CheckCircle2 size={17} aria-hidden="true" />
             {t(prefs.language, "problems.fixed")} ({fixedList.length})
           </div>
           <div className="space-y-2 text-xs">
             {fixedList.map((f) => (
               <div
                 key={f.key}
-                className="rounded-lg p-3 space-y-1"
-                style={{ background: "var(--bg-secondary)", border: "1px solid var(--accent)" }}
+                className="card-subtle p-3 space-y-1"
+                style={{ borderColor: "var(--accent)" }}
               >
                 <div className="font-bold">
                   {f.title} · {formatAppDate(f.fixedAt, prefs.dateFormat)}

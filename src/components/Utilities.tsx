@@ -100,7 +100,7 @@ export default function Utilities({ onToast }: UtilitiesProps) {
                   <span>{u.name}</span>
                 </div>
                 <span
-                  className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase"
+                  className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase whitespace-nowrap shrink-0"
                   style={{
                     background: "var(--bg-hover)",
                     color: u.available_on_current_os ? "var(--cyan)" : "var(--text-muted)",
