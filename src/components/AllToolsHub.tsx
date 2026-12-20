@@ -14,6 +14,7 @@ import type { AppPreferences } from "../i18n/translations";
 import LegacyToolPanel from "./LegacyToolPanel";
 import AdminBanner from "./toolkit/AdminBanner";
 import ToolRunner from "./toolkit/ToolRunner";
+import { getModuleColor } from "../data/toolkit/moduleColors";
 import { getModuleIcon } from "./toolkit/moduleIcons";
 
 interface AllToolsHubProps {
@@ -219,18 +220,19 @@ export default function AllToolsHub({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 pt-2 border-t" style={{ borderColor: "var(--border)" }} role="tablist" aria-label="Filter by 19 modules">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 pt-2 border-t" style={{ borderColor: "var(--border)" }} role="tablist" aria-label="Filter by 19 modules">
           <button
             type="button"
             role="tab"
             aria-selected={selectedModule === "all"}
             onClick={() => setSelectedModule("all")}
-            className={`pill-tab text-[11.5px] py-1 px-2.5 ${selectedModule === "all" ? "pill-tab-active" : ""}`}
+            className={`pill-tab text-[11.5px] py-1 px-3 shrink-0 ${selectedModule === "all" ? "pill-tab-active" : ""}`}
           >
-            All modules <span className="font-mono-num opacity-75">{ALL_UNIFIED_TOOLS.length}</span>
+            All <span className="font-mono-num opacity-75">{ALL_UNIFIED_TOOLS.length}</span>
           </button>
           {TOOLKIT_MODULES.map((m) => {
             const active = selectedModule === m.id;
+            const pal = getModuleColor(m.id);
             return (
               <button
                 key={m.id}
@@ -238,10 +240,16 @@ export default function AllToolsHub({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedModule(m.id)}
-                className={`pill-tab text-[11.5px] py-1 px-2.5 ${active ? "pill-tab-active" : ""}`}
+                className={`pill-tab text-[11.5px] py-1 px-3 shrink-0 ${active ? "pill-tab-active" : ""}`}
+                style={active ? { background: pal.gradient, color: "#ffffff" } : undefined}
               >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ background: active ? "#ffffff" : pal.color }}
+                  aria-hidden="true"
+                />
                 {m.name}
-                <span className="font-mono-num opacity-70">{moduleCounts[m.id] ?? 0}</span>
+                <span className="font-mono-num opacity-75">{moduleCounts[m.id] ?? 0}</span>
               </button>
             );
           })}
@@ -257,28 +265,34 @@ export default function AllToolsHub({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
           {filteredTools.map((tool) => {
             const eff = EFFECT_META[tool.effect];
             const mod = getToolkitModule(tool.module);
             const ModIcon = getModuleIcon(mod?.icon ?? "wrench");
+            const pal = getModuleColor(tool.module);
             const badgeStyle = effectBadgeColors(tool.effect);
             return (
               <button
                 key={tool.id}
                 type="button"
                 onClick={() => setActiveTool(tool)}
-                className="card card-interactive p-4 text-left flex flex-col gap-2.5"
+                className="card card-interactive p-4 text-left flex flex-col gap-3 relative overflow-hidden"
               >
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-[2.5px]"
+                  style={{ background: pal.gradient }}
+                />
                 <div className="flex items-start justify-between gap-2 w-full">
                   <div className="flex items-center gap-2 min-w-0">
                     <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-                      style={{ background: "var(--accent-soft)" }}
+                      className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ background: pal.softBg }}
                     >
-                      <ModIcon size={14} color="var(--accent)" aria-hidden="true" />
+                      <ModIcon size={15} color={pal.color} aria-hidden="true" />
                     </div>
-                    <span className="text-[11px] font-semibold truncate" style={{ color: "var(--text-muted)" }}>
+                    <span className="text-[11px] font-semibold truncate" style={{ color: pal.color }}>
                       {mod?.name ?? tool.module}
                     </span>
                   </div>

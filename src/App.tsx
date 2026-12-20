@@ -42,6 +42,7 @@ import ModuleWorkspace from "./components/ModuleWorkspace";
 import ProblemsHub from "./components/ProblemsHub";
 import ReportsHub from "./components/ReportsHub";
 import Settings from "./components/Settings";
+import { getModuleColor } from "./data/toolkit/moduleColors";
 import { getModuleIcon } from "./components/toolkit/moduleIcons";
 import { isTauriRuntime } from "./services/backend";
 
@@ -79,6 +80,15 @@ const MENU_QUICK_JUMPS: QuickJumpItem[] = [
 ];
 
 const DARK_TEXT_ACCENTS = new Set(["#19d67c", "#10b981", "#06b6d4", "#f59e0b"]);
+const ACCENT_PAIR: Record<string, string> = {
+  "#3b82f6": "#6366f1",
+  "#6366f1": "#8b5cf6",
+  "#8b5cf6": "#a855f7",
+  "#10b981": "#14b8a6",
+  "#06b6d4": "#0ea5e9",
+  "#ec4899": "#f43f5e",
+  "#f59e0b": "#f97316",
+};
 
 function loadSavedTheme(): ThemeMode {
   try {
@@ -92,12 +102,12 @@ function loadSavedTheme(): ThemeMode {
 
 function loadSavedAccent(): string {
   try {
-    const saved = localStorage.getItem("probiq_accent_v1");
+    const saved = localStorage.getItem("probiq_accent_v2");
     if (saved && /^#[0-9a-fA-F]{6}$/.test(saved)) return saved;
   } catch {
     // Ignore storage errors
   }
-  return "#19d67c";
+  return "#3b82f6";
 }
 
 function loadSavedRefreshMs(): number {
@@ -161,15 +171,18 @@ export default function App() {
   }, [prefs]);
 
   useEffect(() => {
+    const secondary = ACCENT_PAIR[accentColor.toLowerCase()] ?? accentColor;
     document.documentElement.style.setProperty("--accent", accentColor);
+    document.documentElement.style.setProperty("--accent-2", secondary);
     document.documentElement.style.setProperty("--accent-hover", accentColor + "dd");
-    document.documentElement.style.setProperty("--accent-glow", accentColor + "22");
+    document.documentElement.style.setProperty("--accent-glow", accentColor + "40");
+    document.documentElement.style.setProperty("--accent-soft", accentColor + "24");
     document.documentElement.style.setProperty(
       "--accent-fg",
       DARK_TEXT_ACCENTS.has(accentColor.toLowerCase()) ? "#04120a" : "#ffffff"
     );
     try {
-      localStorage.setItem("probiq_accent_v1", accentColor);
+      localStorage.setItem("probiq_accent_v2", accentColor);
     } catch {
       // Ignore storage errors
     }
@@ -528,9 +541,9 @@ export default function App() {
           <div
             className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
             style={{
-              background: "linear-gradient(135deg, var(--accent), var(--accent-hover))",
-              color: "var(--accent-fg, #04120a)",
-              boxShadow: "0 4px 14px var(--accent-glow)",
+              background: "linear-gradient(135deg, var(--accent), var(--accent-2, var(--accent)))",
+              color: "var(--accent-fg)",
+              boxShadow: "0 4px 16px var(--accent-glow)",
             }}
           >
             <Activity size={18} strokeWidth={2.5} aria-hidden="true" />
@@ -616,6 +629,7 @@ export default function App() {
                 const mod = getToolkitModule(modId);
                 if (!mod) return null;
                 const ModIcon = getModuleIcon(mod.icon);
+                const pal = getModuleColor(mod.id);
                 const active = activeTab === "module" && activeModule === modId;
                 const flatIdx = NAV_ITEMS.length + pIdx;
                 return (
@@ -630,12 +644,17 @@ export default function App() {
                     onKeyDown={(e) => handleSidebarKeyDown(e, flatIdx)}
                     title={collapsed ? mod.name : undefined}
                     className={`nav-item py-2 ${active ? "nav-item-active" : ""} ${collapsed ? "justify-center px-2" : ""}`}
+                    style={
+                      active && theme !== "high-contrast"
+                        ? { background: pal.softBg, borderInlineStartColor: pal.color }
+                        : undefined
+                    }
                   >
                     <ModIcon
                       size={15}
                       className="shrink-0"
                       aria-hidden="true"
-                      color={active && theme === "high-contrast" ? "var(--accent-fg)" : "var(--accent)"}
+                      color={active && theme === "high-contrast" ? "var(--accent-fg)" : pal.color}
                     />
                     {!collapsed && (
                       <span className="text-[12.5px] font-medium truncate">{mod.name}</span>

@@ -12,6 +12,7 @@ import LegacyToolPanel from "./LegacyToolPanel";
 import AdminBanner from "./toolkit/AdminBanner";
 import DiskMap, { type DiskPartitionSelection } from "./toolkit/DiskMap";
 import ToolRunner from "./toolkit/ToolRunner";
+import { getModuleColor } from "../data/toolkit/moduleColors";
 import { getModuleIcon } from "./toolkit/moduleIcons";
 
 interface ModuleWorkspaceProps {
@@ -93,6 +94,7 @@ export default function ModuleWorkspace({
   }
 
   const ModIcon = getModuleIcon(mod.icon);
+  const modPal = getModuleColor(mod.id);
   const isPinned = pinnedModules.includes(mod.id);
   const sectionTools = moduleTools.filter((t) => t.section === activeSection);
   const displayedTools = sectionTools.length > 0 ? sectionTools : moduleTools;
@@ -107,8 +109,13 @@ export default function ModuleWorkspace({
 
   return (
     <div className="p-5 sm:p-7 max-w-7xl mx-auto space-y-5">
-      {/* Clean Breadcrumb Header */}
-      <div className="card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+      {/* Clean Breadcrumb Header with Category Accent */}
+      <div className="card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 relative overflow-hidden">
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[3px]"
+          style={{ background: modPal.gradient }}
+        />
         <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
@@ -121,16 +128,16 @@ export default function ModuleWorkspace({
           <ChevronRight size={14} color="var(--text-muted)" className="shrink-0 hidden sm:block" aria-hidden="true" />
           <div
             className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: "var(--accent-soft)" }}
+            style={{ background: modPal.softBg }}
           >
-            <ModIcon size={21} color="var(--accent)" aria-hidden="true" />
+            <ModIcon size={21} color={modPal.color} aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-extrabold tracking-tight flex flex-wrap items-center gap-2">
               <span className="truncate">{mod.name}</span>
               <span
-                className="text-[11px] font-mono-num font-bold px-2 py-0.5 rounded-full shrink-0"
-                style={{ background: "var(--chip-bg)", color: "var(--text-secondary)" }}
+                className="text-[11px] font-mono-num font-bold px-2.5 py-0.5 rounded-full shrink-0"
+                style={{ background: modPal.softBg, color: modPal.color }}
               >
                 {moduleTools.length} tools
               </span>
@@ -212,13 +219,18 @@ export default function ModuleWorkspace({
                       }
                     }}
                     className={`nav-item py-2 px-3 justify-between text-xs font-semibold ${active ? "nav-item-active" : ""}`}
+                    style={
+                      active
+                        ? { background: modPal.softBg, borderInlineStartColor: modPal.color }
+                        : undefined
+                    }
                   >
                     <span className="truncate">{sec.title}</span>
                     <span
                       className="font-mono-num text-[11px] px-1.5 py-0.5 rounded-full"
                       style={{
                         background: active ? "var(--bg-card)" : "var(--chip-bg)",
-                        color: active ? "var(--accent)" : "var(--text-muted)",
+                        color: active ? modPal.color : "var(--text-muted)",
                       }}
                     >
                       {count}
@@ -250,8 +262,7 @@ export default function ModuleWorkspace({
                     className="w-full text-left px-3 py-2.5 rounded-xl text-xs cursor-pointer space-y-1"
                     style={{
                       background: isSel ? "var(--bg-elevated)" : "transparent",
-                      border: isSel ? "1px solid var(--accent)" : "1px solid transparent",
-                      boxShadow: isSel ? "0 2px 10px -4px var(--accent-glow)" : "none",
+                      border: isSel ? `1px solid ${modPal.color}` : "1px solid transparent",
                     }}
                   >
                     <div className="font-semibold flex items-center justify-between gap-2">

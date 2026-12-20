@@ -47,12 +47,12 @@ const SETTINGS_CATEGORIES: { id: SettingsCategory; label: string }[] = [
 ];
 
 const ACCENTS = [
-  { name: "Probiq Green", value: "#19d67c" },
-  { name: "Cobalt Blue", value: "#3b82f6" },
-  { name: "Emerald", value: "#10b981" },
-  { name: "Violet", value: "#8b5cf6" },
-  { name: "Cyan", value: "#06b6d4" },
-  { name: "Amber", value: "#f59e0b" },
+  { name: "Sapphire Blue", value: "#3b82f6" },
+  { name: "Electric Indigo", value: "#6366f1" },
+  { name: "Cyan Teal", value: "#06b6d4" },
+  { name: "Emerald Green", value: "#10b981" },
+  { name: "Rose Pink", value: "#ec4899" },
+  { name: "Amber Gold", value: "#f59e0b" },
 ];
 
 const THEME_OPTIONS: {
@@ -64,8 +64,8 @@ const THEME_OPTIONS: {
   line: string;
   Icon: typeof Moon;
 }[] = [
-  { id: "dark", label: "Dark slate", desc: "Easy on the eyes", bg: "#090d16", card: "#141d2d", line: "#19d67c", Icon: Moon },
-  { id: "light", label: "Light clean", desc: "Crisp daylight look", bg: "#f3f6fa", card: "#ffffff", line: "#10b981", Icon: Sun },
+  { id: "dark", label: "Midnight Sapphire", desc: "Rich indigo-slate dark", bg: "#0b1020", card: "#162038", line: "#3b82f6", Icon: Moon },
+  { id: "light", label: "Clean Pearl", desc: "Crisp sunlit surfaces", bg: "#eef2f8", card: "#ffffff", line: "#2563eb", Icon: Sun },
   { id: "high-contrast", label: "High contrast", desc: "WCAG AAA clarity", bg: "#000000", card: "#0a0a0a", line: "#ffeb3b", Icon: Contrast },
 ];
 
