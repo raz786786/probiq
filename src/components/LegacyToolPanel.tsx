@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Info, Play, ShieldAlert, Volume2 } from "lucide-react";
 import { EFFECT_META } from "../data/modules";
+import {
+  formatRepairCost,
+  getPlainEnglishGuide,
+  getRepairCostRange,
+} from "../data/plainEnglishGuides";
 import type { ProblemGroupId } from "../data/problemGroups";
 import type { ToolDef } from "../data/probiqTools";
 import { getToolkitModule } from "../data/toolkit/catalog";
@@ -31,6 +36,19 @@ interface LegacyToolPanelProps {
   onExecuted?: (toolId: string) => void;
 }
 
+function statusPillStyle(status: string): { bg: string; color: string } {
+  if (status === "pass") {
+    return { bg: "rgba(16, 185, 129, 0.16)", color: "var(--green)" };
+  }
+  if (status === "warning") {
+    return { bg: "rgba(245, 158, 11, 0.16)", color: "var(--yellow)" };
+  }
+  if (status === "fail") {
+    return { bg: "rgba(244, 63, 94, 0.16)", color: "var(--red)" };
+  }
+  return { bg: "var(--chip-bg)", color: "var(--text-secondary)" };
+}
+
 export default function LegacyToolPanel({
   tool,
   moduleDisplayName,
@@ -44,11 +62,13 @@ export default function LegacyToolPanel({
 }: LegacyToolPanelProps) {
   const [runningProbe, setRunningProbe] = useState(false);
   const [probeResult, setProbeResult] = useState<AutoHardwareTestResult | null>(null);
+  const [probeError, setProbeError] = useState<string | null>(null);
   const [eraseConfirmName, setEraseConfirmName] = useState("");
   const [backupChecked, setBackupChecked] = useState(false);
 
   useEffect(() => {
     setProbeResult(null);
+    setProbeError(null);
     setEraseConfirmName("");
     setBackupChecked(false);
   }, [tool.id]);
@@ -71,6 +91,7 @@ export default function LegacyToolPanel({
       }
     }
     setRunningProbe(true);
+    setProbeError(null);
     speakIfEnabled(`Running ${tool.name}`);
     try {
       const res = await runHardwareTest(tool.id);
@@ -79,7 +100,9 @@ export default function LegacyToolPanel({
       speakIfEnabled(`${tool.name} finished with status ${res.status}`);
       onToast(`${tool.name}: ${res.status.toUpperCase()}`);
     } catch (e) {
-      onToast(`Probe notice: ${String(e)}`);
+      const msg = e instanceof Error ? e.message : String(e);
+      setProbeError(msg);
+      onToast(`Probe error: ${msg}`);
     } finally {
       setRunningProbe(false);
     }
@@ -87,6 +110,11 @@ export default function LegacyToolPanel({
 
   const meta = EFFECT_META[tool.effect];
   const modTitle = moduleDisplayName ?? getToolkitModule(tool.module)?.name ?? tool.module;
+  const guide = probeResult ? getPlainEnglishGuide(tool.id) : null;
+  const repairRange =
+    guide && probeResult && (probeResult.status === "fail" || probeResult.status === "warning")
+      ? getRepairCostRange(guide, prefs.currency)
+      : null;
 
   return (
     <div className="space-y-5">
@@ -108,7 +136,7 @@ export default function LegacyToolPanel({
             <span
               className="text-xs font-bold px-3 py-1 rounded-full"
               style={{
-                background: "var(--chip-bg, var(--bg-secondary))",
+                background: "var(--chip-bg)",
                 border: `1px solid ${
                   tool.effect === "erases_data"
                     ? "var(--red)"
@@ -123,8 +151,8 @@ export default function LegacyToolPanel({
             {tool.os.map((osName) => (
               <span
                 key={osName}
-                className="text-xs font-mono-num px-2 py-0.5 rounded"
-                style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+                className="text-xs font-mono-num px-2 py-0.5 rounded-full"
+                style={{ background: "var(--chip-bg)", color: "var(--text-secondary)" }}
               >
                 {osName}
               </span>
@@ -169,12 +197,7 @@ export default function LegacyToolPanel({
                   value={eraseConfirmName}
                   onChange={(e) => setEraseConfirmName(e.target.value)}
                   placeholder={`Type "${tool.name}" to enable`}
-                  className="w-full px-3 py-1.5 rounded border"
-                  style={{
-                    background: "var(--input-bg, var(--bg-primary))",
-                    borderColor: "var(--border)",
-                    color: "var(--text-primary)",
-                  }}
+                  className="input-modern text-xs"
                 />
               </div>
             )}
@@ -188,27 +211,93 @@ export default function LegacyToolPanel({
               <Play size={14} aria-hidden="true" /> {runningProbe ? "Running..." : `Run ${tool.name}`}
             </button>
 
-            {probeResult && (
+            {probeError && (
               <div
-                className="rounded-xl p-4 space-y-1.5 text-sm"
-                style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+                role="alert"
+                className="rounded-xl p-4 text-sm space-y-1"
+                style={{
+                  background: "rgba(244, 63, 94, 0.14)",
+                  color: "var(--red)",
+                }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
-                  <span>Status: {probeResult.status.toUpperCase()}</span>
-                  <span className="text-xs font-mono-num" style={{ color: "var(--accent)" }}>
-                    Confidence: {probeResult.confidence?.replace("_", " ") || "verified"}
-                  </span>
+                <div className="font-bold flex items-center gap-1.5">
+                  <ShieldAlert size={15} aria-hidden="true" /> Could not run check
                 </div>
-                <div>
-                  <strong>What was found:</strong> {probeResult.summary}
+                <div className="text-xs font-mono-num" style={{ color: "var(--text-primary)" }}>
+                  {probeError}
                 </div>
-                {probeResult.details && (
-                  <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                    <strong>What it means &amp; next step:</strong> {probeResult.details}
-                  </div>
-                )}
               </div>
             )}
+
+            {probeResult && (() => {
+              const stStyle = statusPillStyle(probeResult.status);
+              return (
+                <div className="card-subtle p-4 space-y-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="badge"
+                        style={{ background: stStyle.bg, color: stStyle.color }}
+                      >
+                        {probeResult.status.toUpperCase()}
+                      </span>
+                      <span className="font-bold">{probeResult.summary}</span>
+                    </div>
+                    <span
+                      className="text-xs font-mono-num px-2.5 py-0.5 rounded-full"
+                      style={{ background: "var(--bg-card)", color: "var(--accent)" }}
+                    >
+                      Confidence: {probeResult.confidence?.replace("_", " ") || "verified"}
+                    </span>
+                  </div>
+
+                  {probeResult.metrics && probeResult.metrics.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {probeResult.metrics.map((m, i) => (
+                        <span
+                          key={i}
+                          className="text-[11px] font-mono-num px-2 py-0.5 rounded-md"
+                          style={{ background: "var(--bg-card)", color: "var(--text-secondary)" }}
+                        >
+                          {m}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {probeResult.details && (
+                    <div
+                      className="rounded-xl p-3 text-xs font-mono-num"
+                      style={{ background: "var(--input-bg)", color: "var(--text-secondary)" }}
+                    >
+                      <strong style={{ color: "var(--text-primary)" }}>Technical details:</strong>{" "}
+                      {probeResult.details}
+                    </div>
+                  )}
+
+                  {guide && (probeResult.status === "fail" || probeResult.status === "warning") && (
+                    <div className="text-xs space-y-1.5 pt-1">
+                      <div style={{ color: "var(--text-primary)" }}>
+                        <strong>What it means:</strong> {guide.meaning}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span style={{ color: "var(--text-secondary)" }}>
+                          <strong style={{ color: "var(--text-primary)" }}>Next step:</strong> {guide.action}
+                        </span>
+                        {repairRange && (
+                          <span
+                            className="font-mono-num font-bold px-2.5 py-0.5 rounded-full shrink-0"
+                            style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
+                          >
+                            Est. repair: {formatRepairCost(repairRange, prefs.currency)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>

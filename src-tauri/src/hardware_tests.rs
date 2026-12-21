@@ -382,6 +382,75 @@ fn test_storage() -> AutoHardwareTestResult {
     }
 }
 
+pub fn classify_gpu_adapters(adapters: &[(&str, &str)]) -> (&'static str, String, String) {
+    let mut has_fault = false;
+    let mut disabled_count = 0usize;
+    let mut healthy_count = 0usize;
+    let mut details = Vec::with_capacity(adapters.len());
+
+    for &(name, raw_code) in adapters {
+        let code = raw_code.trim();
+        let clean_name = name.trim();
+        let label = match code {
+            "" | "0" => {
+                healthy_count += 1;
+                "OK (ErrCode:0)".to_string()
+            }
+            "22" => {
+                disabled_count += 1;
+                "Code 22: Disabled in Device Manager — right-click in Device Manager > Display adapters > Enable device, then re-test".to_string()
+            }
+            "43" => {
+                has_fault = true;
+                "Code 43: Driver stopped device (possible GPU fault)".to_string()
+            }
+            "10" => {
+                has_fault = true;
+                "Code 10: Device cannot start".to_string()
+            }
+            "12" => {
+                has_fault = true;
+                "Code 12: Resource conflict".to_string()
+            }
+            "28" => {
+                has_fault = true;
+                "Code 28: Driver not installed".to_string()
+            }
+            "31" => {
+                has_fault = true;
+                "Code 31: Driver failed to load".to_string()
+            }
+            other => {
+                has_fault = true;
+                format!("Code {}: Driver/hardware error", other)
+            }
+        };
+        details.push(format!("{} ({})", clean_name, label));
+    }
+
+    let total = adapters.len();
+    let (status, summary) = if has_fault {
+        ("fail", format!("{} GPU adapter(s) · Driver Error", total))
+    } else if disabled_count > 0 && healthy_count > 0 {
+        (
+            "warning",
+            format!(
+                "{} GPU adapter(s) · {} disabled in Device Manager",
+                total, disabled_count
+            ),
+        )
+    } else if disabled_count > 0 {
+        (
+            "fail",
+            format!("{} GPU adapter(s) · Disabled in Device Manager", total),
+        )
+    } else {
+        ("pass", format!("{} GPU adapter(s) · Driver OK", total))
+    };
+
+    (status, summary, details.join(" | "))
+}
+
 fn test_gpu() -> AutoHardwareTestResult {
     let start = Instant::now();
     let ov = collect_system_overview();
@@ -393,24 +462,23 @@ fn test_gpu() -> AutoHardwareTestResult {
         ) {
             let lines: Vec<&str> = out.lines().filter(|l| !l.trim().is_empty()).collect();
             if !lines.is_empty() {
-                let mut has_err = false;
-                let mut names = Vec::new();
-                for l in &lines {
-                    let parts: Vec<&str> = l.split('|').collect();
-                    let name = parts.first().unwrap_or(&"GPU").trim();
-                    let err_code = parts.get(1).unwrap_or(&"0").trim();
-                    if err_code != "0" && !err_code.is_empty() {
-                        has_err = true;
-                    }
-                    names.push(format!("{} (ErrCode:{})", name, if err_code.is_empty() { "0" } else { err_code }));
-                }
+                let adapters: Vec<(&str, &str)> = lines
+                    .iter()
+                    .map(|l| {
+                        let parts: Vec<&str> = l.split('|').collect();
+                        let name = parts.first().copied().unwrap_or("GPU");
+                        let err_code = parts.get(1).copied().unwrap_or("0");
+                        (name, err_code)
+                    })
+                    .collect();
+                let (status, summary, details) = classify_gpu_adapters(&adapters);
                 return AutoHardwareTestResult {
                     id: "gpu".into(),
                     name: "GPU & Graphics Adapter".into(),
                     category: "Graphics (GPU)".into(),
-                    status: if has_err { "fail" } else { "pass" }.into(),
-                    summary: format!("{} GPU adapter(s) · Driver {}", lines.len(), if has_err { "Error" } else { "OK" }),
-                    details: names.join(" | "),
+                    status: status.into(),
+                    summary,
+                    details,
                     metrics: vec![format!("Adapters: {}", lines.len())],
                     duration_ms: start.elapsed().as_millis() as u64,
                 };
@@ -5344,7 +5412,7 @@ pub fn run_hardware_test(test_id: &str) -> Result<crate::models::AutoHardwareTes
         "fresh_install_audit" => test_fresh_install_audit(),
         "deep_ownership_lock" => test_deep_ownership_lock(),
         "wifi_bt_deep_audit" => test_wifi_bt_deep_audit(),
-        "upgradability_serviceability" => test_upgradability_serviceability(),
+        "upgradability_serviceability" | "upgradeability_serviceability" => test_upgradability_serviceability(),
         "boot_power_behavior" => test_boot_power_behavior(),
         "ethernet_secondary_io" => test_ethernet_secondary_io(),
         "npu_ai_pc_audit" => test_npu_ai_pc_audit(),
@@ -5702,5 +5770,30 @@ The following sleep states are available on this system:
         let (st, msg) = parse_secure_boot_2023_status("missing_2023");
         assert_eq!(st, "warning");
         assert!(msg.contains("19 Oct 2026"));
+    }
+
+    #[test]
+    fn gpu_code22_secondary_adapter_warns_while_code43_fails() {
+        let (st_warn, sum_warn, det_warn) = classify_gpu_adapters(&[
+            ("AMD Radeon R5 M335", "22"),
+            ("Intel HD Graphics 520", "0"),
+        ]);
+        assert_eq!(st_warn, "warning");
+        assert!(sum_warn.contains("disabled in Device Manager"));
+        assert!(det_warn.contains("Disabled in Device Manager"));
+
+        let (st_43, sum_43, det_43) = classify_gpu_adapters(&[
+            ("NVIDIA RTX", "43"),
+            ("Intel UHD", "0"),
+        ]);
+        assert_eq!(st_43, "fail");
+        assert!(sum_43.contains("Driver Error"));
+        assert!(det_43.contains("Code 43"));
+
+        let (st_only22, _, _) = classify_gpu_adapters(&[("AMD Radeon", "22")]);
+        assert_eq!(st_only22, "fail");
+
+        let (st_ok, _, _) = classify_gpu_adapters(&[("Intel UHD", "0")]);
+        assert_eq!(st_ok, "pass");
     }
 }

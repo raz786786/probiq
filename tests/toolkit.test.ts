@@ -1,5 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { PROBIQ_TOOLS } from "../src/data/probiqTools.ts";
 import {
   ALL_UNIFIED_TOOLS,
   TOOLKIT_MODULES,
@@ -78,5 +80,26 @@ describe("Probiq 4.0 Universal Toolkit catalog", () => {
       const hits = searchAll(q);
       assert.ok(hits.length >= 1, `searchAll("${q}") returned 0 hits`);
     }
+  });
+
+  it("maps every hardware_probe tool ID to a handled Rust hardware_tests.rs arm", () => {
+    const rs = fs.readFileSync(
+      new URL("../src-tauri/src/hardware_tests.rs", import.meta.url),
+      "utf8"
+    );
+    const handled = new Set<string>();
+    for (const m of rs.matchAll(/"([a-z0-9_]+)"(?:\s*\|\s*"([a-z0-9_]+)")*\s*=>/g)) {
+      for (const part of m[0].matchAll(/"([a-z0-9_]+)"/g)) {
+        handled.add(part[1]);
+      }
+    }
+    const missing = PROBIQ_TOOLS.filter(
+      (t) => t.targetPanel === "hardware_probe" && !handled.has(t.id)
+    ).map((t) => `${t.id} (${t.name})`);
+    assert.deepEqual(
+      missing,
+      [],
+      `hardware_probe tool IDs missing in src-tauri/src/hardware_tests.rs: ${missing.join(", ")}`
+    );
   });
 });
