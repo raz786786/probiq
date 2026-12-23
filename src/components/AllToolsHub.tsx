@@ -15,6 +15,7 @@ import LegacyToolPanel from "./LegacyToolPanel";
 import AdminBanner from "./toolkit/AdminBanner";
 import ToolRunner from "./toolkit/ToolRunner";
 import { getModuleColor } from "../data/toolkit/moduleColors";
+import { getSimpleModuleMeta } from "../data/toolkit/plainLabels";
 import { getModuleIcon } from "./toolkit/moduleIcons";
 
 interface AllToolsHubProps {
@@ -31,9 +32,9 @@ interface AllToolsHubProps {
 }
 
 const EFFECT_FILTERS: { id: ToolEffect | "all"; label: string; dotColor?: string }[] = [
-  { id: "all", label: "All effects" },
-  { id: "read_only", label: "Only looks", dotColor: "var(--success)" },
-  { id: "changes_settings", label: "Changes settings", dotColor: "var(--warning)" },
+  { id: "all", label: "All" },
+  { id: "read_only", label: "Safe check", dotColor: "var(--success)" },
+  { id: "changes_settings", label: "Changes setting", dotColor: "var(--warning)" },
   { id: "erases_data", label: "Erases data", dotColor: "var(--danger)" },
 ];
 
@@ -233,6 +234,7 @@ export default function AllToolsHub({
           {TOOLKIT_MODULES.map((m) => {
             const active = selectedModule === m.id;
             const pal = getModuleColor(m.id);
+            const simple = getSimpleModuleMeta(m.id);
             return (
               <button
                 key={m.id}
@@ -248,7 +250,7 @@ export default function AllToolsHub({
                   style={{ background: active ? "#ffffff" : pal.color }}
                   aria-hidden="true"
                 />
-                {m.name}
+                {simple.simpleName}
                 <span className="font-mono-num opacity-75">{moduleCounts[m.id] ?? 0}</span>
               </button>
             );
@@ -271,7 +273,14 @@ export default function AllToolsHub({
             const mod = getToolkitModule(tool.module);
             const ModIcon = getModuleIcon(mod?.icon ?? "wrench");
             const pal = getModuleColor(tool.module);
+            const simple = getSimpleModuleMeta(tool.module);
             const badgeStyle = effectBadgeColors(tool.effect);
+            const effText =
+              tool.effect === "erases_data"
+                ? "Erases data"
+                : tool.effect === "changes_settings"
+                  ? "Changes setting"
+                  : "Safe check";
             return (
               <button
                 key={tool.id}
@@ -293,14 +302,15 @@ export default function AllToolsHub({
                       <ModIcon size={15} color={pal.color} aria-hidden="true" />
                     </div>
                     <span className="text-[11px] font-semibold truncate" style={{ color: pal.color }}>
-                      {mod?.name ?? tool.module}
+                      {simple.simpleName}
                     </span>
                   </div>
                   <span
                     className="text-[10.5px] font-bold px-2 py-0.5 rounded-full shrink-0"
                     style={{ background: badgeStyle.bg, color: badgeStyle.color }}
+                    title={eff.label}
                   >
-                    {eff.label}
+                    {effText}
                   </span>
                 </div>
 

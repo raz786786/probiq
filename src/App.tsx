@@ -43,22 +43,24 @@ import ProblemsHub from "./components/ProblemsHub";
 import ReportsHub from "./components/ReportsHub";
 import Settings from "./components/Settings";
 import { getModuleColor } from "./data/toolkit/moduleColors";
+import { getSimpleModuleMeta } from "./data/toolkit/plainLabels";
 import { getModuleIcon } from "./components/toolkit/moduleIcons";
 import { isTauriRuntime } from "./services/backend";
 
 interface NavItem {
   id: MainMenuId;
   labelKey: TranslationKey;
-  subKey: TranslationKey;
+  plainLabel: string;
+  plainSub: string;
   Icon: typeof Home;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: "home", labelKey: "menu.home", subKey: "menu.dashboardSub", Icon: Home },
-  { id: "tools", labelKey: "menu.allTools", subKey: "menu.allToolsSub", Icon: Wrench },
-  { id: "problems", labelKey: "menu.problems", subKey: "menu.problemsSub", Icon: AlertTriangle },
-  { id: "reports", labelKey: "menu.reports", subKey: "menu.reportsSub", Icon: FileCheck2 },
-  { id: "settings", labelKey: "menu.settings", subKey: "menu.settingsSub", Icon: SettingsIcon },
+  { id: "home", labelKey: "menu.home", plainLabel: "Home", plainSub: "Start & check", Icon: Home },
+  { id: "problems", labelKey: "menu.problems", plainLabel: "Problems", plainSub: "Issues found", Icon: AlertTriangle },
+  { id: "reports", labelKey: "menu.reports", plainLabel: "Reports", plainSub: "Save & share", Icon: FileCheck2 },
+  { id: "tools", labelKey: "menu.allTools", plainLabel: "All Tools", plainSub: "Browse all 288", Icon: Wrench },
+  { id: "settings", labelKey: "menu.settings", plainLabel: "Settings", plainSub: "Theme & language", Icon: SettingsIcon },
 ];
 
 interface QuickJumpItem {
@@ -72,11 +74,11 @@ interface QuickJumpItem {
 }
 
 const MENU_QUICK_JUMPS: QuickJumpItem[] = [
-  { key: "menu-home", label: "Home — Launcher, search, pinned & 19 modules", group: "Menu", tab: "home", Icon: Home },
-  { key: "menu-tools", label: "All tools — Search all 288 tools across 19 modules", group: "Menu", tab: "tools", Icon: Wrench },
-  { key: "menu-problems", label: "Problems — Worst First & Retest", group: "Menu", tab: "problems", Icon: AlertTriangle },
-  { key: "menu-reports", label: "Reports — SHA-256 Sealed Proof & Exports", group: "Menu", tab: "reports", Icon: FileCheck2 },
-  { key: "menu-settings", label: "Settings — Language, Region, Theme, Undo History", group: "Menu", tab: "settings", Icon: SettingsIcon },
+  { key: "menu-home", label: "Home — Check your laptop & pick a task", group: "Menu", tab: "home", Icon: Home },
+  { key: "menu-problems", label: "Problems — See what needs fixing first", group: "Menu", tab: "problems", Icon: AlertTriangle },
+  { key: "menu-reports", label: "Reports — Save, print & verify results", group: "Menu", tab: "reports", Icon: FileCheck2 },
+  { key: "menu-tools", label: "All Tools — Search all 288 tools", group: "Menu", tab: "tools", Icon: Wrench },
+  { key: "menu-settings", label: "Settings — Theme, language & undo history", group: "Menu", tab: "settings", Icon: SettingsIcon },
 ];
 
 const DARK_TEXT_ACCENTS = new Set(["#19d67c", "#10b981", "#06b6d4", "#f59e0b"]);
@@ -263,14 +265,17 @@ export default function App() {
 
   const filteredCommands = useMemo<QuickJumpItem[]>(() => {
     const q = cmdQuery.trim().toLowerCase();
-    const moduleJumps: QuickJumpItem[] = TOOLKIT_MODULES.map((mod) => ({
-      key: `mod-${mod.id}`,
-      label: `${mod.name} — ${mod.summary}`,
-      group: "Module",
-      tab: "module",
-      opts: { moduleId: mod.id },
-      Icon: getModuleIcon(mod.icon),
-    }));
+    const moduleJumps: QuickJumpItem[] = TOOLKIT_MODULES.map((mod) => {
+      const simple = getSimpleModuleMeta(mod.id);
+      return {
+        key: `mod-${mod.id}`,
+        label: `${simple.simpleName} — ${simple.simpleDesc}`,
+        group: "Category",
+        tab: "module",
+        opts: { moduleId: mod.id },
+        Icon: getModuleIcon(mod.icon),
+      };
+    });
 
     const matchingMenus = q
       ? MENU_QUICK_JUMPS.filter(
@@ -289,7 +294,7 @@ export default function App() {
       .map<QuickJumpItem>((tool) => ({
         key: `tool-${tool.id}`,
         label: `${tool.name} — ${tool.plain}`,
-        group: getToolkitModule(tool.module)?.name ?? tool.module,
+        group: getSimpleModuleMeta(tool.module).simpleName,
         effectBadge: EFFECT_META[tool.effect].label,
         tab: "module",
         opts: { moduleId: tool.module, toolId: tool.id },
@@ -306,9 +311,11 @@ export default function App() {
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab);
   const currentTitle =
     activeTab === "module"
-      ? getToolkitModule(activeModule)?.name ?? activeModule
+      ? getSimpleModuleMeta(activeModule).simpleName
       : currentNav
-        ? t(prefs.language, currentNav.labelKey)
+        ? prefs.language === "en"
+          ? currentNav.plainLabel
+          : t(prefs.language, currentNav.labelKey)
         : "Probiq";
   const themeLabel =
     theme === "dark" ? "Dark" : theme === "light" ? "Light" : "High contrast";
@@ -575,10 +582,10 @@ export default function App() {
               Workspace
             </div>
           )}
-          {NAV_ITEMS.map(({ id, labelKey, subKey, Icon }, idx) => {
+          {NAV_ITEMS.map(({ id, labelKey, plainLabel, plainSub, Icon }, idx) => {
             const active = activeTab === id;
-            const label = t(prefs.language, labelKey);
-            const subtitle = t(prefs.language, subKey);
+            const label = prefs.language === "en" ? plainLabel : t(prefs.language, labelKey);
+            const subtitle = plainSub;
             return (
               <button
                 key={id}
@@ -622,7 +629,7 @@ export default function App() {
                   className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  {t(prefs.language, "menu.pinned")}
+                  Favorites
                 </div>
               )}
               {pinnedModules.map((modId, pIdx) => {
@@ -630,6 +637,7 @@ export default function App() {
                 if (!mod) return null;
                 const ModIcon = getModuleIcon(mod.icon);
                 const pal = getModuleColor(mod.id);
+                const simple = getSimpleModuleMeta(mod.id);
                 const active = activeTab === "module" && activeModule === modId;
                 const flatIdx = NAV_ITEMS.length + pIdx;
                 return (
@@ -642,7 +650,7 @@ export default function App() {
                     aria-current={active ? "page" : undefined}
                     onClick={() => navigate("module", { moduleId: mod.id })}
                     onKeyDown={(e) => handleSidebarKeyDown(e, flatIdx)}
-                    title={collapsed ? mod.name : undefined}
+                    title={collapsed ? simple.simpleName : undefined}
                     className={`nav-item py-2 ${active ? "nav-item-active" : ""} ${collapsed ? "justify-center px-2" : ""}`}
                     style={
                       active && theme !== "high-contrast"
@@ -657,7 +665,7 @@ export default function App() {
                       color={active && theme === "high-contrast" ? "var(--accent-fg)" : pal.color}
                     />
                     {!collapsed && (
-                      <span className="text-[12.5px] font-medium truncate">{mod.name}</span>
+                      <span className="text-[12.5px] font-medium truncate">{simple.simpleName}</span>
                     )}
                   </button>
                 );
@@ -739,7 +747,7 @@ export default function App() {
                 style={{ background: isTauriRuntime() ? "var(--success)" : "var(--warning)" }}
                 aria-hidden="true"
               />
-              {isTauriRuntime() ? "Native IPC" : "Preview Mode"}
+              {isTauriRuntime() ? "Ready" : "Preview"}
             </span>
           </div>
 
@@ -747,7 +755,7 @@ export default function App() {
             type="button"
             onClick={openCmdPalette}
             aria-label="Open Quick Jump search"
-            className="hidden md:flex items-center justify-between gap-3 w-full max-w-sm px-3.5 py-1.5 rounded-xl text-xs cursor-pointer"
+            className="hidden md:flex items-center justify-between gap-3 w-full max-w-md px-3.5 py-1.5 rounded-xl text-xs cursor-pointer"
             style={{
               background: "var(--input-bg)",
               border: "1px solid var(--border)",
@@ -756,7 +764,7 @@ export default function App() {
           >
             <span className="flex items-center gap-2 truncate">
               <Search size={13} aria-hidden="true" />
-              Search 288 tools or symptoms...
+              Find anything (e.g. battery, slow laptop, format USB)...
             </span>
             <span className="kbd-chip shrink-0">Ctrl+K</span>
           </button>
