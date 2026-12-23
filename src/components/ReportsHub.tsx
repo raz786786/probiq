@@ -375,8 +375,8 @@ export default function ReportsHub({ prefs, onToast }: ReportsHubProps) {
               <strong style={{ color: "var(--text-primary)" }}>Audit Log:</strong> Run by {reportObj.run_by_user} · Machine {activeIdentity.manufacturer} {activeIdentity.model} (SN: {activeIdentity.serial_number || "N/A"}) · Conditions: {reportObj.conditions}
             </div>
             <div>
-              <strong style={{ color: "var(--text-primary)" }}>Skipped / Not Available ({skippedItems.length}):</strong> {skippedItems.slice(0, 6).join(", ")}
-              {skippedItems.length > 6 ? ` ...(+${skippedItems.length - 6} more)` : ""}
+              <strong style={{ color: "var(--text-primary)" }}>Skipped / Not Available ({skippedItems.length})</strong>
+              {skippedItems.length > 0 ? `: ${skippedItems.slice(0, 6).join(", ")}${skippedItems.length > 6 ? ` ...(+${skippedItems.length - 6} more)` : ""}` : ": None"}
             </div>
           </div>
 

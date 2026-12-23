@@ -12,6 +12,7 @@ mod report;
 mod report_seal;
 mod scan_history;
 mod toolkit;
+mod uninstaller;
 mod utilities;
 
 use benchmarks::StressState;
@@ -78,6 +79,10 @@ pub fn run() {
             commands::undo_toolkit_change,
             commands::get_elevation_status,
             commands::relaunch_as_admin,
+            commands::scan_installed_apps_cmd,
+            commands::uninstall_apps_cmd,
+            commands::scan_app_leftovers_cmd,
+            commands::remove_app_leftovers_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Probiq");

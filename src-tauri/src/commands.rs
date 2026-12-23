@@ -22,6 +22,9 @@ use crate::toolkit::{
     undo::UndoEntry,
     ToolkitResult,
 };
+use crate::uninstaller::{
+    self, InstalledApp, LeftoverItem, LeftoverRemoveOutcome, UninstallOutcome, UninstallRequest,
+};
 use crate::utilities;
 use std::collections::HashMap;
 use tauri::State;
@@ -455,4 +458,35 @@ pub async fn relaunch_as_admin() -> Result<String, String> {
     tokio::task::spawn_blocking(toolkit::elevation::relaunch_as_admin)
         .await
         .map_err(|e| format!("Elevation relaunch failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn scan_installed_apps_cmd() -> Result<Vec<InstalledApp>, String> {
+    tokio::task::spawn_blocking(uninstaller::scan_installed_apps)
+        .await
+        .map_err(|e| format!("App scan task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn uninstall_apps_cmd(items: Vec<UninstallRequest>) -> Result<Vec<UninstallOutcome>, String> {
+    tokio::task::spawn_blocking(move || uninstaller::uninstall_apps(&items))
+        .await
+        .map_err(|e| format!("Uninstall task failed: {}", e))
+}
+
+#[tauri::command]
+pub async fn scan_app_leftovers_cmd(
+    app_names: Vec<String>,
+    install_locations: Vec<String>,
+) -> Result<Vec<LeftoverItem>, String> {
+    tokio::task::spawn_blocking(move || uninstaller::scan_app_leftovers(&app_names, &install_locations))
+        .await
+        .map_err(|e| format!("Leftover scan task failed: {}", e))
+}
+
+#[tauri::command]
+pub async fn remove_app_leftovers_cmd(paths: Vec<String>) -> Result<Vec<LeftoverRemoveOutcome>, String> {
+    tokio::task::spawn_blocking(move || uninstaller::remove_app_leftovers(&paths))
+        .await
+        .map_err(|e| format!("Leftover cleanup task failed: {}", e))
 }

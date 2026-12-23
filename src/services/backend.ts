@@ -13,7 +13,10 @@ import type {
   DiagnosticsReport,
   ElevationStatus,
   ExportReportResult,
+  InstalledApp,
   LaptopReport,
+  LeftoverItem,
+  LeftoverRemoveOutcome,
   LiveTelemetry,
   LockAuditSummary,
   PingResult,
@@ -31,6 +34,8 @@ import type {
   ToolPlan,
   ToolkitResult,
   UndoEntry,
+  UninstallOutcome,
+  UninstallRequest,
   UtilityItem,
   UtilityRunResult,
 } from "../types/hardware";
@@ -850,4 +855,95 @@ export async function relaunchAsAdmin(): Promise<string> {
     throw new Error("Restart as administrator is only available inside the desktop app.");
   }
   return invoke<string>("relaunch_as_admin");
+}
+
+const PREVIEW_APPS: InstalledApp[] = [
+  {
+    id: "preview-1",
+    name: "Demo Video Editor",
+    publisher: "Example Studio",
+    version: "4.2.1",
+    install_date: "20260412",
+    size_mb: 1240.5,
+    source: "Registry (64-bit)",
+    uninstall_string: '"C:\\Program Files\\DemoVideo\\uninstall.exe" /S',
+    quiet_uninstall_string: '"C:\\Program Files\\DemoVideo\\uninstall.exe" /S',
+    install_location: "C:\\Program Files\\DemoVideo",
+    package_full_name: "",
+  },
+  {
+    id: "preview-2",
+    name: "Sample Chat App",
+    publisher: "Demo Corp",
+    version: "2.8.0",
+    install_date: "20260901",
+    size_mb: 412.2,
+    source: "User",
+    uninstall_string: '"C:\\Users\\Demo\\AppData\\Local\\SampleChat\\Uninstall.exe"',
+    quiet_uninstall_string: "",
+    install_location: "C:\\Users\\Demo\\AppData\\Local\\SampleChat",
+    package_full_name: "",
+  },
+  {
+    id: "preview-3",
+    name: "ClipViewer.App",
+    publisher: "CN=Example",
+    version: "1.5.0.0",
+    install_date: "",
+    size_mb: 0,
+    source: "Microsoft Store",
+    uninstall_string: "",
+    quiet_uninstall_string: "",
+    install_location: "C:\\Program Files\\WindowsApps\\ClipViewer",
+    package_full_name: "ClipViewer.App_1.5.0.0_x64__demo",
+  },
+];
+
+export async function scanInstalledApps(): Promise<InstalledApp[]> {
+  if (!isTauriRuntime()) {
+    return PREVIEW_APPS;
+  }
+  return invoke<InstalledApp[]>("scan_installed_apps_cmd");
+}
+
+export async function uninstallApps(items: UninstallRequest[]): Promise<UninstallOutcome[]> {
+  if (!isTauriRuntime()) {
+    return items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      ok: true,
+      message: "Preview mode: uninstall simulated (no real app removed).",
+    }));
+  }
+  return invoke<UninstallOutcome[]>("uninstall_apps_cmd", { items });
+}
+
+export async function scanAppLeftovers(
+  appNames: string[],
+  installLocations: string[]
+): Promise<LeftoverItem[]> {
+  if (!isTauriRuntime()) {
+    return appNames.slice(0, 2).map((appName, idx) => ({
+      path:
+        installLocations[idx] ||
+        `C:\\Users\\Demo\\AppData\\Local\\${appName.replace(/\s+/g, "")}`,
+      kind: "folder",
+      app_name: appName,
+      size_kb: 42800 - idx * 12000,
+      confidence: idx === 0 ? "High" : "Medium",
+      reason: idx === 0 ? "Exact former install folder (preview)" : "Partial app name match (preview)",
+    }));
+  }
+  return invoke<LeftoverItem[]>("scan_app_leftovers_cmd", { appNames, installLocations });
+}
+
+export async function removeAppLeftovers(paths: string[]): Promise<LeftoverRemoveOutcome[]> {
+  if (!isTauriRuntime()) {
+    return paths.map((path) => ({
+      path,
+      ok: true,
+      message: "Preview mode: simulated move to Recycle Bin.",
+    }));
+  }
+  return invoke<LeftoverRemoveOutcome[]>("remove_app_leftovers_cmd", { paths });
 }

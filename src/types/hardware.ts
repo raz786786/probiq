@@ -463,3 +463,49 @@ export interface ElevationStatus {
   os: string;
   note: string;
 }
+
+export interface InstalledApp {
+  id: string;
+  name: string;
+  publisher: string;
+  version: string;
+  install_date: string;
+  size_mb: number;
+  source: string;
+  uninstall_string: string;
+  quiet_uninstall_string: string;
+  install_location: string;
+  package_full_name: string;
+}
+
+export interface UninstallRequest {
+  id: string;
+  name: string;
+  source: string;
+  uninstall_string: string;
+  quiet_uninstall_string: string;
+  package_full_name: string;
+  prefer_quiet: boolean;
+}
+
+export interface UninstallOutcome {
+  id: string;
+  name: string;
+  ok: boolean;
+  message: string;
+}
+
+export interface LeftoverItem {
+  path: string;
+  kind: string;
+  app_name: string;
+  size_kb: number;
+  confidence: "High" | "Medium" | "Low" | string;
+  reason: string;
+}
+
+export interface LeftoverRemoveOutcome {
+  path: string;
+  ok: boolean;
+  message: string;
+}

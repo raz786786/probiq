@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
-  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   Command,
   Contrast,
-  FileCheck2,
+  Cpu,
+  HardDrive,
   Home,
   Moon,
+  Package,
   Search,
   Settings as SettingsIcon,
+  ShieldCheck,
+  ShoppingBag,
   Sun,
   Wrench,
 } from "lucide-react";
@@ -18,12 +21,11 @@ import { EFFECT_META, type ModuleId } from "./data/modules";
 import type { ProblemGroupId } from "./data/problemGroups";
 import {
   TOOLKIT_MODULES,
-  getToolkitModule,
   searchAll,
 } from "./data/toolkit/catalog";
+import { getSimpleModuleMeta } from "./data/toolkit/plainLabels";
 import {
   loadPinnedModules,
-  loadRecentTools,
   recordRecentTool,
   togglePinnedModule,
 } from "./data/toolkit/preferences";
@@ -34,33 +36,29 @@ import {
   t,
   type AppPreferences,
   type ThemeMode,
-  type TranslationKey,
 } from "./i18n/translations";
 import AllToolsHub from "./components/AllToolsHub";
-import HomeHub, { type MainMenuId, type ToolOpenTarget } from "./components/HomeHub";
-import ModuleWorkspace from "./components/ModuleWorkspace";
-import ProblemsHub from "./components/ProblemsHub";
-import ReportsHub from "./components/ReportsHub";
+import OverviewHub, { type HubId, type HubNavTarget } from "./components/OverviewHub";
+import SectionHub, { findHubForModule, type GroupedHubId } from "./components/SectionHub";
 import Settings from "./components/Settings";
-import { getModuleColor } from "./data/toolkit/moduleColors";
-import { getSimpleModuleMeta } from "./data/toolkit/plainLabels";
 import { getModuleIcon } from "./components/toolkit/moduleIcons";
 import { isTauriRuntime } from "./services/backend";
 
 interface NavItem {
-  id: MainMenuId;
-  labelKey: TranslationKey;
-  plainLabel: string;
-  plainSub: string;
+  id: HubId;
+  label: string;
+  sub: string;
   Icon: typeof Home;
+  color: string;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { id: "home", labelKey: "menu.home", plainLabel: "Home", plainSub: "Start & check", Icon: Home },
-  { id: "problems", labelKey: "menu.problems", plainLabel: "Problems", plainSub: "Issues found", Icon: AlertTriangle },
-  { id: "reports", labelKey: "menu.reports", plainLabel: "Reports", plainSub: "Save & share", Icon: FileCheck2 },
-  { id: "tools", labelKey: "menu.allTools", plainLabel: "All Tools", plainSub: "Browse all 288", Icon: Wrench },
-  { id: "settings", labelKey: "menu.settings", plainLabel: "Settings", plainSub: "Theme & language", Icon: SettingsIcon },
+const PRIMARY_NAV: NavItem[] = [
+  { id: "overview", label: "Overview", sub: "Health & quick start", Icon: Home, color: "#3b82f6" },
+  { id: "hardware", label: "Hardware", sub: "Test laptop parts", Icon: Cpu, color: "#3b82f6" },
+  { id: "apps_clean", label: "Apps & Clean", sub: "Uninstall & free space", Icon: Package, color: "#8b5cf6" },
+  { id: "drives_fix", label: "Drives & Fix", sub: "Partitions & repair", Icon: HardDrive, color: "#06b6d4" },
+  { id: "security_net", label: "Security & Net", sub: "Protect & Wi-Fi", Icon: ShieldCheck, color: "#10b981" },
+  { id: "buy_sell", label: "Buy / Sell", sub: "Used check & reports", Icon: ShoppingBag, color: "#ec4899" },
 ];
 
 interface QuickJumpItem {
@@ -68,17 +66,20 @@ interface QuickJumpItem {
   label: string;
   group: string;
   effectBadge?: string;
-  tab: MainMenuId;
-  opts?: ToolOpenTarget;
+  hub: HubId;
+  target?: HubNavTarget;
   Icon: typeof Home;
 }
 
 const MENU_QUICK_JUMPS: QuickJumpItem[] = [
-  { key: "menu-home", label: "Home — Check your laptop & pick a task", group: "Menu", tab: "home", Icon: Home },
-  { key: "menu-problems", label: "Problems — See what needs fixing first", group: "Menu", tab: "problems", Icon: AlertTriangle },
-  { key: "menu-reports", label: "Reports — Save, print & verify results", group: "Menu", tab: "reports", Icon: FileCheck2 },
-  { key: "menu-tools", label: "All Tools — Search all 288 tools", group: "Menu", tab: "tools", Icon: Wrench },
-  { key: "menu-settings", label: "Settings — Theme, language & undo history", group: "Menu", tab: "settings", Icon: SettingsIcon },
+  { key: "menu-overview", label: "Overview — Smart Scan & live status", group: "Menu", hub: "overview", Icon: Home },
+  { key: "menu-hardware", label: "Hardware — Auto check, screen, battery, speed", group: "Menu", hub: "hardware", Icon: Cpu },
+  { key: "menu-uninstall", label: "Bulk Uninstaller — Remove apps & leftovers (RBU)", group: "Apps & Clean", hub: "apps_clean", target: { tabId: "uninstall" }, Icon: Package },
+  { key: "menu-drives", label: "Drives & Fix — Partitions, format, repair & drivers", group: "Menu", hub: "drives_fix", Icon: HardDrive },
+  { key: "menu-security", label: "Security & Net — Locks, privacy & Wi-Fi", group: "Menu", hub: "security_net", Icon: ShieldCheck },
+  { key: "menu-buy", label: "Buy / Sell — Used laptop guide & reports", group: "Menu", hub: "buy_sell", Icon: ShoppingBag },
+  { key: "menu-tools", label: "All 288 Tools — Search everything", group: "Menu", hub: "tools", Icon: Wrench },
+  { key: "menu-settings", label: "Settings — Theme, language & undo log", group: "Menu", hub: "settings", Icon: SettingsIcon },
 ];
 
 const DARK_TEXT_ACCENTS = new Set(["#19d67c", "#10b981", "#06b6d4", "#f59e0b"]);
@@ -97,7 +98,7 @@ function loadSavedTheme(): ThemeMode {
     const saved = localStorage.getItem("probiq_theme");
     if (saved === "light" || saved === "high-contrast") return saved;
   } catch {
-    // Ignore storage errors
+    // Ignore
   }
   return "dark";
 }
@@ -107,7 +108,7 @@ function loadSavedAccent(): string {
     const saved = localStorage.getItem("probiq_accent_v2");
     if (saved && /^#[0-9a-fA-F]{6}$/.test(saved)) return saved;
   } catch {
-    // Ignore storage errors
+    // Ignore
   }
   return "#3b82f6";
 }
@@ -117,7 +118,7 @@ function loadSavedRefreshMs(): number {
     const raw = Number(localStorage.getItem("probiq_refresh_ms_v1"));
     if (Number.isFinite(raw) && raw >= 500 && raw <= 10000) return raw;
   } catch {
-    // Ignore storage errors
+    // Ignore
   }
   return 1500;
 }
@@ -129,16 +130,14 @@ function nextTheme(current: ThemeMode): ThemeMode {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<MainMenuId>("home");
-  const [activeModule, setActiveModule] = useState<ModuleId>("diagnose");
-  const [activeToolId, setActiveToolId] = useState<string | null>(null);
-  const [toolFilterModule, setToolFilterModule] = useState<ModuleId | "all">("all");
+  const [activeHub, setActiveHub] = useState<HubId>("overview");
+  const [hubTabId, setHubTabId] = useState<string | undefined>(undefined);
+  const [hubModuleId, setHubModuleId] = useState<ModuleId | undefined>(undefined);
+  const [hubToolId, setHubToolId] = useState<string | null>(null);
   const [toolQuery, setToolQuery] = useState("");
-  const [toolSymptom, setToolSymptom] = useState<ProblemGroupId | null>(null);
+  const [toolSymptom] = useState<ProblemGroupId | null>(null);
 
   const [pinnedModules, setPinnedModules] = useState<ModuleId[]>(() => loadPinnedModules());
-  const [recentToolIds, setRecentToolIds] = useState<string[]>(() => loadRecentTools());
-
   const [prefs, setPrefs] = useState<AppPreferences>(() => loadAppPreferences());
   const [theme, setTheme] = useState<ThemeMode>(() => loadSavedTheme());
   const [accentColor, setAccentColor] = useState<string>(() => loadSavedAccent());
@@ -151,6 +150,7 @@ export default function App() {
   const [cmdIndex, setCmdIndex] = useState(0);
 
   const navItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const mainRef = useRef<HTMLElement | null>(null);
   const cmdDialogRef = useRef<HTMLDivElement | null>(null);
   const lastFocusBeforeCmdRef = useRef<HTMLElement | null>(null);
 
@@ -159,7 +159,7 @@ export default function App() {
     try {
       localStorage.setItem("probiq_theme", theme);
     } catch {
-      // Ignore storage errors
+      // Ignore
     }
   }, [theme]);
 
@@ -186,7 +186,7 @@ export default function App() {
     try {
       localStorage.setItem("probiq_accent_v2", accentColor);
     } catch {
-      // Ignore storage errors
+      // Ignore
     }
   }, [accentColor]);
 
@@ -194,7 +194,7 @@ export default function App() {
     try {
       localStorage.setItem("probiq_refresh_ms_v1", String(refreshIntervalMs));
     } catch {
-      // Ignore storage errors
+      // Ignore
     }
   }, [refreshIntervalMs]);
 
@@ -216,13 +216,9 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (cmdOpen) {
-          closeCmdPalette();
-        } else {
-          openCmdPalette();
-        }
+        if (cmdOpen) closeCmdPalette();
+        else openCmdPalette();
       } else if (e.key === "Escape" && cmdOpen) {
-        e.preventDefault();
         closeCmdPalette();
       }
     };
@@ -232,47 +228,51 @@ export default function App() {
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => {
-      setToast((prev) => (prev === msg ? null : prev));
-    }, 4500);
+    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3800);
   };
 
-  const handleToolExecuted = (toolId: string) => {
-    setRecentToolIds(recordRecentTool(toolId));
+  const openHub = (hub: HubId, target?: HubNavTarget) => {
+    setActiveHub(hub);
+    setHubTabId(target?.tabId);
+    setHubModuleId(target?.moduleId);
+    setHubToolId(target?.toolId ?? null);
+    if (hub === "tools") {
+      setToolQuery(target?.query ?? "");
+    }
+    mainRef.current?.scrollTo({ top: 0 });
+  };
+
+  const openModuleDirect = (moduleId: ModuleId, toolId?: string) => {
+    const mapped = findHubForModule(moduleId);
+    openHub(mapped.hub, { tabId: mapped.tabId, moduleId, toolId });
   };
 
   const handleTogglePin = (modId: ModuleId) => {
-    setPinnedModules((prev) => togglePinnedModule(prev, modId));
+    const next = togglePinnedModule(pinnedModules, modId);
+    setPinnedModules(next);
+    const simple = getSimpleModuleMeta(modId);
+    showToast(
+      next.includes(modId)
+        ? `Added ${simple.simpleName} to Favorites`
+        : `Removed ${simple.simpleName} from Favorites`
+    );
   };
 
-  const navigate = (tab: MainMenuId, opts?: ToolOpenTarget) => {
-    setActiveTab(tab);
-    if (tab === "module") {
-      if (opts?.moduleId && opts.moduleId !== "all") {
-        setActiveModule(opts.moduleId);
-      }
-      setActiveToolId(opts?.toolId ?? null);
-      setToolSymptom(opts?.symptom ?? null);
-    } else if (tab === "tools") {
-      setToolFilterModule(opts?.moduleId ?? "all");
-      setActiveToolId(opts?.toolId ?? null);
-      setToolQuery(opts?.query ?? "");
-      setToolSymptom(opts?.symptom ?? null);
-    } else if (!opts) {
-      setToolSymptom(null);
-    }
+  const handleToolExecuted = (toolId: string) => {
+    recordRecentTool(toolId);
   };
 
   const filteredCommands = useMemo<QuickJumpItem[]>(() => {
     const q = cmdQuery.trim().toLowerCase();
     const moduleJumps: QuickJumpItem[] = TOOLKIT_MODULES.map((mod) => {
       const simple = getSimpleModuleMeta(mod.id);
+      const mapped = findHubForModule(mod.id);
       return {
         key: `mod-${mod.id}`,
         label: `${simple.simpleName} — ${simple.simpleDesc}`,
-        group: "Category",
-        tab: "module",
-        opts: { moduleId: mod.id },
+        group: mapped.hub.replace("_", " / "),
+        hub: mapped.hub,
+        target: { tabId: mapped.tabId, moduleId: mod.id },
         Icon: getModuleIcon(mod.icon),
       };
     });
@@ -291,15 +291,18 @@ export default function App() {
 
     const toolMatches = searchAll(cmdQuery)
       .slice(0, q ? 24 : 8)
-      .map<QuickJumpItem>((tool) => ({
-        key: `tool-${tool.id}`,
-        label: `${tool.name} — ${tool.plain}`,
-        group: getSimpleModuleMeta(tool.module).simpleName,
-        effectBadge: EFFECT_META[tool.effect].label,
-        tab: "module",
-        opts: { moduleId: tool.module, toolId: tool.id },
-        Icon: Wrench,
-      }));
+      .map<QuickJumpItem>((tool) => {
+        const mapped = findHubForModule(tool.module);
+        return {
+          key: `tool-${tool.id}`,
+          label: `${tool.name} — ${tool.plain}`,
+          group: getSimpleModuleMeta(tool.module).simpleName,
+          effectBadge: EFFECT_META[tool.effect].label,
+          hub: mapped.hub,
+          target: { tabId: mapped.tabId, moduleId: tool.module, toolId: tool.id },
+          Icon: Wrench,
+        };
+      });
 
     return [...matchingMenus, ...matchingModules, ...toolMatches];
   }, [cmdQuery]);
@@ -308,31 +311,25 @@ export default function App() {
     setCmdIndex(0);
   }, [cmdQuery, cmdOpen]);
 
-  const currentNav = NAV_ITEMS.find((n) => n.id === activeTab);
   const currentTitle =
-    activeTab === "module"
-      ? getSimpleModuleMeta(activeModule).simpleName
-      : currentNav
-        ? prefs.language === "en"
-          ? currentNav.plainLabel
-          : t(prefs.language, currentNav.labelKey)
-        : "Probiq";
+    activeHub === "tools"
+      ? "All 288 Tools"
+      : activeHub === "settings"
+        ? "Settings"
+        : PRIMARY_NAV.find((n) => n.id === activeHub)?.label ?? "Probiq";
+
   const themeLabel =
     theme === "dark" ? "Dark" : theme === "light" ? "Light" : "High contrast";
   const ThemeIcon = theme === "dark" ? Sun : theme === "light" ? Contrast : Moon;
 
-  const totalSidebarButtons = NAV_ITEMS.length + pinnedModules.length;
-
   const handleSidebarKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    if (totalSidebarButtons === 0) return;
+    const total = PRIMARY_NAV.length;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      const next = (idx + 1) % totalSidebarButtons;
-      navItemRefs.current[next]?.focus();
+      navItemRefs.current[(idx + 1) % total]?.focus();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      const prev = (idx - 1 + totalSidebarButtons) % totalSidebarButtons;
-      navItemRefs.current[prev]?.focus();
+      navItemRefs.current[(idx - 1 + total) % total]?.focus();
     }
   };
 
@@ -366,10 +363,10 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg text-xs font-medium shadow-lg flex items-center gap-3"
+          className="fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg flex items-center gap-3"
           style={{
             background: "var(--bg-card)",
-            border: "1px solid var(--border)",
+            border: "1px solid var(--border-strong)",
           }}
         >
           <span>{toast}</span>
@@ -385,7 +382,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Ctrl+K Quick Command Palette */}
+      {/* Ctrl+K Quick Jump */}
       {cmdOpen && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4"
@@ -419,7 +416,7 @@ export default function App() {
                 role="combobox"
                 aria-expanded="true"
                 value={cmdQuery}
-                aria-label="Jump to any menu, module, symptom or tool"
+                aria-label="Search any menu, app tool, or check"
                 aria-controls="quick-jump-listbox"
                 aria-activedescendant={
                   filteredCommands[cmdIndex] ? `cmd-opt-${filteredCommands[cmdIndex].key}` : undefined
@@ -441,20 +438,15 @@ export default function App() {
                   } else if (e.key === "Enter" && filteredCommands[cmdIndex]) {
                     e.preventDefault();
                     const picked = filteredCommands[cmdIndex];
-                    navigate(picked.tab, picked.opts);
+                    openHub(picked.hub, picked.target);
                     closeCmdPalette();
                   }
                 }}
-                placeholder="Jump to module or any tool (e.g. format, debloat, winget, battery, BitLocker, no sound)..."
+                placeholder="Find anything (e.g. uninstall, format USB, battery, slow laptop, Wi-Fi)..."
                 className="w-full bg-transparent outline-none text-sm"
                 style={{ color: "var(--text-primary)" }}
               />
-              <button
-                type="button"
-                onClick={closeCmdPalette}
-                aria-label="Close Quick Jump"
-                className="kbd-chip cursor-pointer"
-              >
+              <button type="button" onClick={closeCmdPalette} aria-label="Close Quick Jump" className="kbd-chip cursor-pointer">
                 ESC
               </button>
             </div>
@@ -466,7 +458,7 @@ export default function App() {
             >
               {filteredCommands.length === 0 ? (
                 <div className="px-3 py-6 text-xs text-center" style={{ color: "var(--text-muted)" }}>
-                  No matching tool or module. Try &ldquo;format&rdquo;, &ldquo;debloat&rdquo;, &ldquo;drive&rdquo;, or &ldquo;theme&rdquo;.
+                  No matching tool. Try &ldquo;uninstall&rdquo;, &ldquo;format&rdquo;, &ldquo;battery&rdquo;, or &ldquo;wifi&rdquo;.
                 </div>
               ) : (
                 filteredCommands.map((item, idx) => {
@@ -481,7 +473,7 @@ export default function App() {
                       aria-selected={isHighlighted}
                       onMouseEnter={() => setCmdIndex(idx)}
                       onClick={() => {
-                        navigate(item.tab, pickedOpts(item));
+                        openHub(item.hub, item.target);
                         closeCmdPalette();
                       }}
                       className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm cursor-pointer text-left"
@@ -499,23 +491,9 @@ export default function App() {
                         />
                         <span className="font-medium truncate">{item.label}</span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {item.effectBadge && (
-                          <span
-                            className="text-[10px] px-2 py-0.5 rounded-full font-semibold"
-                            style={{
-                              background: "var(--bg-secondary)",
-                              color: "var(--text-muted)",
-                              border: "1px solid var(--border)",
-                            }}
-                          >
-                            {item.effectBadge}
-                          </span>
-                        )}
-                        <span className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
-                          {item.group}
-                        </span>
-                      </div>
+                      <span className="text-[11px] font-medium shrink-0" style={{ color: "var(--text-muted)" }}>
+                        {item.group}
+                      </span>
                     </button>
                   );
                 })
@@ -533,18 +511,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Sidebar */}
+      {/* Clean 6-Menu Sidebar */}
       <aside
         aria-label="Primary navigation"
         className="flex flex-col shrink-0 border-r"
         style={{
-          width: collapsed ? 74 : 256,
+          width: collapsed ? 74 : 252,
           background: "var(--bg-secondary)",
           borderColor: "var(--border)",
           padding: "16px 12px",
         }}
       >
-        <div className="flex items-center gap-2.5 px-2 mb-5 min-h-10">
+        <div className="flex items-center gap-2.5 px-2 mb-6 min-h-10">
           <div
             className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
             style={{
@@ -567,25 +545,15 @@ export default function App() {
                 </span>
               </div>
               <div className="text-[11px] truncate" style={{ color: "var(--text-muted)" }}>
-                Universal Laptop Toolkit
+                Laptop Toolkit
               </div>
             </div>
           )}
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto pr-0.5" aria-label="Main sections">
-          {!collapsed && (
-            <div
-              className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider"
-              style={{ color: "var(--text-muted)" }}
-            >
-              Workspace
-            </div>
-          )}
-          {NAV_ITEMS.map(({ id, labelKey, plainLabel, plainSub, Icon }, idx) => {
-            const active = activeTab === id;
-            const label = prefs.language === "en" ? plainLabel : t(prefs.language, labelKey);
-            const subtitle = plainSub;
+        <nav className="flex-1 space-y-1.5 overflow-y-auto pr-0.5" aria-label="Main menus">
+          {PRIMARY_NAV.map(({ id, label, sub, Icon, color }, idx) => {
+            const active = activeHub === id;
             return (
               <button
                 key={id}
@@ -594,16 +562,27 @@ export default function App() {
                 }}
                 type="button"
                 aria-current={active ? "page" : undefined}
-                onClick={() => navigate(id)}
+                onClick={() => openHub(id)}
                 onKeyDown={(e) => handleSidebarKeyDown(e, idx)}
-                title={collapsed ? `${label} — ${subtitle}` : undefined}
+                title={collapsed ? `${label} — ${sub}` : undefined}
                 className={`nav-item ${active ? "nav-item-active" : ""} ${collapsed ? "justify-center px-2" : ""}`}
+                style={
+                  active && theme !== "high-contrast"
+                    ? { background: `${color}1f`, borderInlineStartColor: color }
+                    : undefined
+                }
               >
                 <Icon
-                  size={17}
+                  size={18}
                   className="shrink-0"
                   aria-hidden="true"
-                  color={active ? (theme === "high-contrast" ? "var(--accent-fg)" : "var(--accent)") : "var(--text-secondary)"}
+                  color={
+                    active && theme === "high-contrast"
+                      ? "var(--accent-fg)"
+                      : active
+                        ? color
+                        : "var(--text-secondary)"
+                  }
                 />
                 {!collapsed && (
                   <div className="min-w-0 leading-tight">
@@ -614,112 +593,70 @@ export default function App() {
                         color: active && theme === "high-contrast" ? "var(--accent-fg)" : "var(--text-muted)",
                       }}
                     >
-                      {subtitle}
+                      {sub}
                     </div>
                   </div>
                 )}
               </button>
             );
           })}
-
-          {pinnedModules.length > 0 && (
-            <div className="pt-4 mt-3 border-t space-y-1" style={{ borderColor: "var(--border)" }}>
-              {!collapsed && (
-                <div
-                  className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  Favorites
-                </div>
-              )}
-              {pinnedModules.map((modId, pIdx) => {
-                const mod = getToolkitModule(modId);
-                if (!mod) return null;
-                const ModIcon = getModuleIcon(mod.icon);
-                const pal = getModuleColor(mod.id);
-                const simple = getSimpleModuleMeta(mod.id);
-                const active = activeTab === "module" && activeModule === modId;
-                const flatIdx = NAV_ITEMS.length + pIdx;
-                return (
-                  <button
-                    key={modId}
-                    ref={(el) => {
-                      navItemRefs.current[flatIdx] = el;
-                    }}
-                    type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => navigate("module", { moduleId: mod.id })}
-                    onKeyDown={(e) => handleSidebarKeyDown(e, flatIdx)}
-                    title={collapsed ? simple.simpleName : undefined}
-                    className={`nav-item py-2 ${active ? "nav-item-active" : ""} ${collapsed ? "justify-center px-2" : ""}`}
-                    style={
-                      active && theme !== "high-contrast"
-                        ? { background: pal.softBg, borderInlineStartColor: pal.color }
-                        : undefined
-                    }
-                  >
-                    <ModIcon
-                      size={15}
-                      className="shrink-0"
-                      aria-hidden="true"
-                      color={active && theme === "high-contrast" ? "var(--accent-fg)" : pal.color}
-                    />
-                    {!collapsed && (
-                      <span className="text-[12.5px] font-medium truncate">{simple.simpleName}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </nav>
 
-        <div className="pt-3 mt-2 border-t space-y-2" style={{ borderColor: "var(--border)" }}>
-          {!collapsed ? (
-            <div className="theme-seg" role="group" aria-label="Theme">
+        {/* Quiet Utility Footer */}
+        <div className="pt-3 mt-2 border-t space-y-1.5" style={{ borderColor: "var(--border)" }}>
+          <button
+            type="button"
+            onClick={() => openHub("tools")}
+            className={`nav-item py-2 ${activeHub === "tools" ? "nav-item-active" : ""} ${collapsed ? "justify-center px-2" : ""}`}
+            title={collapsed ? "All 288 Tools" : undefined}
+          >
+            <Wrench size={15} className="shrink-0" aria-hidden="true" />
+            {!collapsed && <span className="text-xs font-semibold truncate">All 288 Tools</span>}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openHub("settings")}
+            className={`nav-item py-2 ${activeHub === "settings" ? "nav-item-active" : ""} ${collapsed ? "justify-center px-2" : ""}`}
+            title={collapsed ? "Settings" : undefined}
+          >
+            <SettingsIcon size={15} className="shrink-0" aria-hidden="true" />
+            {!collapsed && <span className="text-xs font-semibold truncate">Settings</span>}
+          </button>
+
+          <div className="pt-2">
+            {!collapsed ? (
+              <div className="theme-seg" role="group" aria-label="Theme">
+                <button type="button" className={theme === "dark" ? "on" : ""} onClick={() => setTheme("dark")}>
+                  Dark
+                </button>
+                <button type="button" className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")}>
+                  Light
+                </button>
+                <button type="button" className={theme === "high-contrast" ? "on" : ""} onClick={() => setTheme("high-contrast")}>
+                  High
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                className={theme === "dark" ? "on" : ""}
-                onClick={() => setTheme("dark")}
+                onClick={() => setTheme((prev) => nextTheme(prev))}
+                className="w-full btn-secondary justify-center text-xs px-2"
+                aria-label={`Cycle theme (current: ${themeLabel})`}
               >
-                Dark
+                <ThemeIcon size={14} aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                className={theme === "light" ? "on" : ""}
-                onClick={() => setTheme("light")}
-              >
-                Light
-              </button>
-              <button
-                type="button"
-                className={theme === "high-contrast" ? "on" : ""}
-                onClick={() => setTheme("high-contrast")}
-              >
-                High
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setTheme((prev) => nextTheme(prev))}
-              className="w-full btn-secondary justify-center text-xs px-2"
-              aria-label={`Cycle theme (current: ${themeLabel})`}
-              title={`Theme: ${themeLabel} — click to switch`}
-            >
-              <ThemeIcon size={14} aria-hidden="true" />
-            </button>
-          )}
+            )}
+          </div>
 
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             className="w-full btn-secondary justify-center text-xs py-1.5"
             aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           >
             {collapsed ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronLeft size={14} aria-hidden="true" />}
-            {!collapsed && <span>Collapse sidebar</span>}
+            {!collapsed && <span>Collapse</span>}
           </button>
         </div>
       </aside>
@@ -738,7 +675,7 @@ export default function App() {
             <span
               className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full shrink-0"
               style={{
-                background: isTauriRuntime() ? "var(--accent-soft)" : "rgba(245, 158, 11, 0.14)",
+                background: isTauriRuntime() ? "rgba(16, 185, 129, 0.14)" : "rgba(245, 158, 11, 0.14)",
                 color: isTauriRuntime() ? "var(--success)" : "var(--warning)",
               }}
             >
@@ -764,7 +701,7 @@ export default function App() {
           >
             <span className="flex items-center gap-2 truncate">
               <Search size={13} aria-hidden="true" />
-              Find anything (e.g. battery, slow laptop, format USB)...
+              Search apps, checks, or fixes...
             </span>
             <span className="kbd-chip shrink-0">Ctrl+K</span>
           </button>
@@ -783,7 +720,6 @@ export default function App() {
               onClick={() => setTheme((prev) => nextTheme(prev))}
               className="btn-secondary py-1.5 px-3 text-xs"
               aria-label={`Switch theme (current: ${themeLabel})`}
-              title="Switch between Dark, Light, and High-contrast themes"
             >
               <ThemeIcon size={13} aria-hidden="true" />
               <span className="hidden sm:inline">{themeLabel}</span>
@@ -791,57 +727,50 @@ export default function App() {
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none canvas-bg">
-          {activeTab === "home" && (
-            <HomeHub
-              prefs={prefs}
-              pinnedModules={pinnedModules}
-              recentToolIds={recentToolIds}
-              onNavigate={navigate}
-            />
+        <main ref={mainRef} id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none canvas-bg">
+          {activeHub === "overview" && (
+            <OverviewHub prefs={prefs} onOpenHub={openHub} />
           )}
 
-          {activeTab === "module" && (
-            <ModuleWorkspace
-              moduleId={activeModule}
-              initialToolId={activeToolId}
+          {(activeHub === "hardware" ||
+            activeHub === "apps_clean" ||
+            activeHub === "drives_fix" ||
+            activeHub === "security_net" ||
+            activeHub === "buy_sell") && (
+            <SectionHub
+              hubId={activeHub as GroupedHubId}
+              initialTabId={hubTabId}
+              initialModuleId={hubModuleId}
+              initialToolId={hubToolId}
               initialSymptom={toolSymptom}
               prefs={prefs}
               refreshIntervalMs={refreshIntervalMs}
               pinnedModules={pinnedModules}
               onTogglePin={handleTogglePin}
-              onBackHome={() => navigate("home")}
-              onOpenReports={() => navigate("reports")}
-              onOpenModule={(modId) => navigate("module", { moduleId: modId })}
+              onBackOverview={() => openHub("overview")}
+              onOpenReports={() => openHub("buy_sell", { tabId: "reports" })}
+              onOpenModule={(mId) => openModuleDirect(mId)}
               onToolExecuted={handleToolExecuted}
               onToast={showToast}
             />
           )}
 
-          {activeTab === "tools" && (
+          {activeHub === "tools" && (
             <AllToolsHub
               prefs={prefs}
               refreshIntervalMs={refreshIntervalMs}
-              initialModule={toolFilterModule}
-              initialToolId={activeToolId}
+              initialModule="all"
+              initialToolId={hubToolId}
               initialQuery={toolQuery}
               initialSymptom={toolSymptom}
               onToast={showToast}
-              onOpenReports={() => navigate("reports")}
-              onOpenModule={(modId) => navigate("module", { moduleId: modId })}
+              onOpenReports={() => openHub("buy_sell", { tabId: "reports" })}
+              onOpenModule={(mId) => openModuleDirect(mId)}
               onToolExecuted={handleToolExecuted}
             />
           )}
 
-          {activeTab === "problems" && (
-            <ProblemsHub prefs={prefs} onToast={showToast} />
-          )}
-
-          {activeTab === "reports" && (
-            <ReportsHub prefs={prefs} onToast={showToast} />
-          )}
-
-          {activeTab === "settings" && (
+          {activeHub === "settings" && (
             <Settings
               theme={theme}
               onThemeChange={setTheme}
@@ -858,8 +787,4 @@ export default function App() {
       </div>
     </div>
   );
-}
-
-function pickedOpts(item: QuickJumpItem): ToolOpenTarget | undefined {
-  return item.opts;
 }

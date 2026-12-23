@@ -29,6 +29,7 @@ interface ModuleWorkspaceProps {
   onOpenModule: (moduleId: ModuleId) => void;
   onToolExecuted: (toolId: string) => void;
   onToast: (msg: string) => void;
+  embedded?: boolean;
 }
 
 function effectLabelSimple(effect: string): { text: string; color: string } {
@@ -50,6 +51,7 @@ export default function ModuleWorkspace({
   onOpenModule,
   onToolExecuted,
   onToast,
+  embedded = false,
 }: ModuleWorkspaceProps) {
   const mod = getToolkitModule(moduleId);
   const moduleTools = useMemo(() => getToolsForModule(moduleId), [moduleId]);
@@ -110,44 +112,46 @@ export default function ModuleWorkspace({
   };
 
   return (
-    <div className="p-5 sm:p-7 max-w-7xl mx-auto space-y-5">
-      {/* Simple Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
+    <div className={embedded ? "space-y-4" : "p-5 sm:p-7 max-w-7xl mx-auto space-y-5"}>
+      {/* Simple Header (omitted when embedded inside SectionHub) */}
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="btn-secondary py-2 px-3 text-xs shrink-0"
+              aria-label="Back to Home"
+            >
+              <ArrowLeft size={14} aria-hidden="true" /> Home
+            </button>
+            <div
+              className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+              style={{ background: modPal.softBg }}
+            >
+              <ModIcon size={22} color={modPal.color} aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight truncate">
+                {simple.simpleName}
+              </h1>
+              <p className="text-xs sm:text-sm truncate" style={{ color: "var(--text-secondary)" }}>
+                {simple.simpleDesc}
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
-            onClick={onBackHome}
-            className="btn-secondary py-2 px-3 text-xs shrink-0"
-            aria-label="Back to Home"
+            aria-pressed={isPinned}
+            onClick={() => onTogglePin(mod.id)}
+            className={isPinned ? "btn-primary py-1.5 px-3.5 text-xs shrink-0" : "btn-secondary py-1.5 px-3.5 text-xs shrink-0"}
           >
-            <ArrowLeft size={14} aria-hidden="true" /> Home
+            {isPinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
+            {isPinned ? "Saved to Favorites" : "Add to Favorites"}
           </button>
-          <div
-            className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-            style={{ background: modPal.softBg }}
-          >
-            <ModIcon size={22} color={modPal.color} aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight truncate">
-              {simple.simpleName}
-            </h1>
-            <p className="text-xs sm:text-sm truncate" style={{ color: "var(--text-secondary)" }}>
-              {simple.simpleDesc}
-            </p>
-          </div>
         </div>
-
-        <button
-          type="button"
-          aria-pressed={isPinned}
-          onClick={() => onTogglePin(mod.id)}
-          className={isPinned ? "btn-primary py-1.5 px-3.5 text-xs shrink-0" : "btn-secondary py-1.5 px-3.5 text-xs shrink-0"}
-        >
-          {isPinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
-          {isPinned ? "Saved to Favorites" : "Add to Favorites"}
-        </button>
-      </div>
+      )}
 
       {/* Horizontal Section Tabs (replaces the old double vertical sidebar!) */}
       <div
